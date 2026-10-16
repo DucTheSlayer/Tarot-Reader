@@ -20,6 +20,8 @@ const ADMOB_ANDROID_TEST_IDS = {
 const READY_TIMEOUT_MS = 10_000
 const READY_POLL_MS = 250
 const REWARDED_ON_DEMAND_TIMEOUT_MS = 2_000
+const BANNER_RETRY_MIN_MS = 30_000
+const BANNER_RETRY_MAX_MS = 120_000
 
 export interface AdProviderStatus {
   appLovin: boolean
@@ -40,8 +42,19 @@ export const bannerVisible = readonly(bannerVisibleState)
 export const bannerHeight = readonly(bannerHeightState)
 
 let initializationPromise: Promise<AdProviderStatus> | null = null
-let bannerCreated = false
+let controllerInitializationPromise: Promise<void> | null = null
+let adMobInitializationPromise: Promise<boolean> | null = null
+let appLovinInitializationPromise: Promise<boolean> | null = null
 let bannerWanted = false
+let bannerOperations: Promise<unknown> = Promise.resolve()
+let bannerRetryTimer: ReturnType<typeof setTimeout> | null = null
+let bannerRetryAttempt = 0
+let bannerLastLoadFailedAt: number | null = null
+interface LoadedBanner {
+  provider: 'admob' | 'appLovin'
+  adUnitId: string
+}
+let loadedBanner: LoadedBanner | null = null
 let interstitialWarm = false
 let interstitialLoadPromise: Promise<void> | null = null
 let rewardedWarm = false
@@ -83,127 +96,223 @@ async function waitForReady(check: () => Promise<boolean>, timeoutMs = READY_TIM
   return false
 }
 
-export function initializeAdvertising(): Promise<AdProviderStatus> {
-  if (initializationPromise) return initializationPromise
+function initializeAdControllers(): Promise<void> {
+  if (controllerInitializationPromise) return controllerInitializationPromise
 
-  initializationPromise = (async () => {
-    if (isWeb()) return providerStatusState.value
+  controllerInitializationPromise = (async () => {
+    if (isWeb()) return
 
     try {
       const sdk = ALF.Instance
       await sdk.initControllers()
       sdk.Config.set(config)
 
-      const [appLovin, adMob] = await Promise.allSettled([
-        sdk.Ads.init(),
-        sdk.Ads.initAdMob()
-      ])
-
-      providerStatusState.value = {
-        appLovin: appLovin.status === 'fulfilled',
-        adMob: adMob.status === 'fulfilled'
+      // Attribution is enabled for production Android builds using the sheet's AF key.
+      if (isAndroid() && !adsQaEnabled) {
+        void sdk.Analytics.init().catch((error) => {
+          console.warn('AppsFlyer initialization failed.', error)
+        })
       }
+
+      // Let a ready AdMob banner load without waiting for MAX to initialize.
+      adMobInitializationPromise = sdk.Ads.initAdMob().then(() => {
+        providerStatusState.value.adMob = true
+        return true
+      }).catch((error) => {
+        console.warn('AdMob initialization failed.', error)
+        return false
+      })
+      appLovinInitializationPromise = sdk.Ads.init().then(() => {
+        providerStatusState.value.appLovin = true
+        return true
+      }).catch((error) => {
+        console.warn('AppLovin initialization failed.', error)
+        return false
+      })
     } catch (error) {
       console.warn('Advertising initialization failed.', error)
     }
-
-    return providerStatusState.value
   })()
 
+  return controllerInitializationPromise
+}
+
+async function waitForBannerProvider(provider: LoadedBanner['provider']): Promise<boolean> {
+  await initializeAdControllers()
+  return (provider === 'admob' ? adMobInitializationPromise : appLovinInitializationPromise) ?? false
+}
+
+export function initializeAdvertising(): Promise<AdProviderStatus> {
+  if (!initializationPromise) {
+    initializationPromise = (async () => {
+      await initializeAdControllers()
+      await Promise.all([adMobInitializationPromise, appLovinInitializationPromise])
+      return providerStatusState.value
+    })()
+  }
   return initializationPromise
 }
 
-export async function showBannerAd(): Promise<boolean> {
-  bannerWanted = true
-  if (isWeb()) return false
+function queueBannerOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = bannerOperations.then(operation)
+  bannerOperations = result.catch(() => undefined)
+  return result
+}
 
-  const status = await initializeAdvertising()
+function cancelBannerRetry(): void {
+  if (bannerRetryTimer === null) return
+  clearTimeout(bannerRetryTimer)
+  bannerRetryTimer = null
+}
+
+function scheduleBannerRetry(): void {
+  if (!bannerWanted || bannerRetryTimer !== null || isWeb()) return
+  const retryDelay = Math.min(BANNER_RETRY_MIN_MS * 2 ** Math.min(bannerRetryAttempt, 2), BANNER_RETRY_MAX_MS)
+  bannerRetryAttempt++
+  console.info(`Banner unavailable; retrying configured ad units in ${retryDelay / 1000}s.`)
+  bannerRetryTimer = setTimeout(() => {
+    bannerRetryTimer = null
+    if (bannerWanted) void showBannerAd()
+  }, retryDelay)
+}
+
+function bannerClient(banner: LoadedBanner) {
+  if (banner.provider === 'appLovin') {
+    return isAndroid()
+      ? {
+          showBanner: TarotAdMobUiProxy.showMaxBanner,
+          hideBanner: TarotAdMobUiProxy.hideMaxBanner,
+          destroyBanner: TarotAdMobUiProxy.destroyMaxBanner
+        }
+      : ALFAppLovinMAX
+  }
+  return isAndroid() ? TarotAdMobUiProxy : ALFAdMob
+}
+
+async function disposeBanner(banner: LoadedBanner): Promise<void> {
   try {
-    if (adsQaEnabled) {
-      if (!status.adMob) return false
-      if (!bannerCreated) {
-        const size = await TarotAdMobUiProxy.createBanner({
-          adUnitId: ADMOB_ANDROID_TEST_IDS.banner,
-          position: 'BOTTOM_CENTER',
-          size: 'ADAPTIVE'
+    await bannerClient(banner).destroyBanner({ adUnitId: banner.adUnitId })
+  } catch {
+    // A failed load may already have removed the native SDK's cache entry.
+  }
+}
+
+async function loadBanner(): Promise<LoadedBanner | null> {
+  if (loadedBanner) return loadedBanner
+  // A queued show must not immediately repeat a preload that just got no fill.
+  if (bannerLastLoadFailedAt !== null && Date.now() - bannerLastLoadFailedAt < BANNER_RETRY_MIN_MS) return null
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android'
+  const candidates: LoadedBanner[] = adsQaEnabled
+    ? [{ provider: 'admob', adUnitId: ADMOB_ANDROID_TEST_IDS.banner }]
+    : [
+        { provider: 'admob', adUnitId: config.keys.admob?.[platform].banner ?? '' },
+        { provider: 'appLovin', adUnitId: config.keys.applovin?.[platform].banner ?? '' }
+      ]
+
+  // Own the provider selection: production never falls back to Google's demo IDs.
+  for (const banner of candidates) {
+    if (!banner.adUnitId || !(await waitForBannerProvider(banner.provider))) continue
+    try {
+      if (banner.provider === 'admob') {
+        const client = isAndroid() ? TarotAdMobUiProxy : ALFAdMob
+        const size = await client.createBanner({
+          adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER', size: 'ADAPTIVE', hidden: true
         })
         bannerHeightState.value = normalizeBannerHeight(size.height)
-        bannerCreated = true
+      } else if (isAndroid()) {
+        await TarotAdMobUiProxy.createMaxBanner({
+          adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER', size: 'ADAPTIVE', hidden: true
+        })
+      } else {
+        await ALFAppLovinMAX.createBanner({ adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER' })
       }
-      if (!bannerWanted) {
-        await TarotAdMobUiProxy.hideBanner({ adUnitId: ADMOB_ANDROID_TEST_IDS.banner })
+      await bannerClient(banner).hideBanner({ adUnitId: banner.adUnitId })
+      loadedBanner = banner
+      bannerLastLoadFailedAt = null
+      bannerHeightState.value = Math.max(bannerHeightState.value, 64)
+      if (isAndroid()) {
+        try {
+          const measured = await TarotAdMobUiProxy.getBannerHeight()
+          if (measured.height > 0) bannerHeightState.value = normalizeBannerHeight(measured.height)
+        } catch {
+          // Keep the reserved fallback height when native measurement is unavailable.
+        }
+      }
+      return banner
+    } catch (error) {
+      console.warn(`Banner load failed (${banner.provider}).`, error)
+      await disposeBanner(banner)
+    }
+  }
+  bannerLastLoadFailedAt = Date.now()
+  return null
+}
+
+export function preloadBannerAd(): Promise<void> {
+  if (isWeb()) return Promise.resolve()
+  return queueBannerOperation(async () => { await loadBanner() })
+}
+
+export function showBannerAd(): Promise<boolean> {
+  bannerWanted = true
+  cancelBannerRetry()
+  if (isWeb()) return Promise.resolve(false)
+  return queueBannerOperation(async () => {
+    if (!bannerWanted) return false
+    // A missing native view can be recreated once, always using configured IDs.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const banner = await loadBanner()
+      if (!banner || !bannerWanted) {
+        bannerVisibleState.value = false
+        scheduleBannerRetry()
         return false
       }
-      await TarotAdMobUiProxy.showBanner({ adUnitId: ADMOB_ANDROID_TEST_IDS.banner })
-    } else {
-      if (!status.adMob && !status.appLovin) return false
-      if (!bannerCreated) {
-        await ALF.Instance.Ads.LoadBannerAd({ position: 'BOTTOM_CENTER', size: 'ADAPTIVE' })
-        bannerHeightState.value = normalizeBannerHeight(
-          await ALF.Instance.Ads.GetAdHeight('banner')
-        )
-        bannerCreated = true
+      try {
+        await bannerClient(banner).showBanner({ adUnitId: banner.adUnitId })
+        if (!bannerWanted) {
+          await bannerClient(banner).hideBanner({ adUnitId: banner.adUnitId })
+          return false
+        }
+        bannerVisibleState.value = true
+        cancelBannerRetry()
+        bannerRetryAttempt = 0
+        return true
+      } catch (error) {
+        console.warn('Banner view could not be restored.', error)
+        bannerVisibleState.value = false
+        loadedBanner = null
+        await disposeBanner(banner)
       }
-      if (!bannerWanted) {
-        await ALF.Instance.Ads.HideBannerAd()
-        return false
-      }
-      await ALF.Instance.Ads.ShowBannerAd()
     }
-
-    // The SDK's reported adaptive height can be smaller than the mounted view.
-    // Measure the native ad for both QA and production banners before exposing it.
-    bannerHeightState.value = normalizeBannerHeight(Math.max(bannerHeightState.value, 64))
-    try {
-      const measured = await TarotAdMobUiProxy.getBannerHeight()
-      if (measured.height > 0) {
-        bannerHeightState.value = normalizeBannerHeight(measured.height)
-      }
-    } catch {
-      // The 64px fallback still keeps a standard phone banner clear of controls.
-    }
-
-    bannerVisibleState.value = true
-    return true
-  } catch (error) {
-    console.warn('Banner ad failed to show.', error)
     bannerVisibleState.value = false
+    scheduleBannerRetry()
     return false
-  }
+  })
 }
 
-export async function hideBannerAd(): Promise<void> {
+export function hideBannerAd(): Promise<void> {
   bannerWanted = false
+  cancelBannerRetry()
+  bannerRetryAttempt = 0
   bannerVisibleState.value = false
-  if (isWeb() || !bannerCreated) return
-
-  try {
-    if (adsQaEnabled) {
-      await TarotAdMobUiProxy.hideBanner({ adUnitId: ADMOB_ANDROID_TEST_IDS.banner })
-    } else {
-      await ALF.Instance.Ads.HideBannerAd()
+  return queueBannerOperation(async () => {
+    if (!loadedBanner || bannerWanted) return
+    try { await bannerClient(loadedBanner).hideBanner({ adUnitId: loadedBanner.adUnitId }) } catch {
+      // Hiding is best-effort; route changes must never be blocked by an ad.
     }
-  } catch {
-    // Hiding is best-effort; route changes must never be blocked by an ad.
-  }
+  })
 }
 
-export async function destroyBannerAd(): Promise<void> {
+export function destroyBannerAd(): Promise<void> {
   bannerWanted = false
+  cancelBannerRetry()
+  bannerRetryAttempt = 0
   bannerVisibleState.value = false
-  if (isWeb() || !bannerCreated) return
-
-  try {
-    if (adsQaEnabled) {
-      await TarotAdMobUiProxy.destroyBanner({ adUnitId: ADMOB_ANDROID_TEST_IDS.banner })
-    } else {
-      await ALF.Instance.Ads.DestroyBannerAd()
-    }
-  } catch {
-    // Cleanup is best-effort.
-  } finally {
-    bannerCreated = false
-  }
+  return queueBannerOperation(async () => {
+    const banner = loadedBanner
+    loadedBanner = null
+    if (banner) await disposeBanner(banner)
+  })
 }
 
 async function loadInterstitial(): Promise<void> {
@@ -253,7 +362,9 @@ async function showPreparedInterstitial(): Promise<boolean> {
   if (adsQaEnabled) {
     await TarotAdMobUiProxy.showInterstitial({ adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial })
   } else {
-    await ALF.Instance.Ads.ShowInterstitial()
+    await ALF.Instance.Ads.ShowInterstitial(() => {
+      if (bannerWanted) void showBannerAd()
+    })
   }
 
   interstitialWarm = false
@@ -449,6 +560,7 @@ export async function showRewardedAd(
 
   rewardedWarm = false
   await ALF.Instance.Ads.ShowRewardedVideo((result) => {
+    if (bannerWanted) void showBannerAd()
     onResult(result)
     warmRewardedAd()
   })

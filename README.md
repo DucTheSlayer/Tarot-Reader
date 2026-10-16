@@ -6,7 +6,7 @@ Tarot Zodiac Pocket là ứng dụng Tarot và Zodiac chạy offline, ưu tiên 
 
 ## Trạng thái
 
-MVP web và Android đã chạy được trên thiết bị thật. Cấu hình production dùng package, Firebase và ad unit do mentor chỉ định từ Eye Telling; bản QA vẫn dùng ad unit test của Google. Chuỗi kiểm tra hiện có 63 unit test, kiểm tra bản dịch/database, production web build và Android debug build.
+MVP web và Android đã chạy được trên thiết bị thật. Cấu hình Android đã cập nhật tên app, package, Firebase, 5 MAX ad unit, bộ AdMob và AF Key từ sheet Tarot; MAX SDK Key đã được đối chiếu và trùng với giá trị hiện có. AppsFlyer được khởi tạo trên Android production; bản QA dùng ad unit test của Google và không tự khởi tạo AppsFlyer. Xem `cau-hinh-tu-sheet.md` để biết trạng thái từng mục. Bộ unit test hiện có 115 ca, gồm 15 ca hồi quy vòng đời banner; dự án còn có kiểm tra bản dịch/database, production web build và Android debug build.
 
 ### Đã có
 
@@ -125,15 +125,19 @@ $env:JAVA_HOME = 'C:\Users\<username>\.jdks\jbr-21.0.11'
 
 APK cuối nằm tại `D:\TarotReader\app\android\app\build\outputs\apk\debug\app-debug.apk`. APK vẫn được ký debug và chưa phải bản release để đăng Google Play, nhưng bundle web mặc định dùng cấu hình quảng cáo production. Khi chạy trực tiếp trong Android Studio, chọn đúng JDK 21, thiết bị đã bật USB debugging và nhấn **Run app**; không bắt buộc cài APK thủ công.
 
-Nếu Android Studio còn báo `Activity class {com.apptarot.app/com.zl.eye.reading.MainActivity} does not exist`, đó là Run/Gradle model cũ của IDE. Chọn **File → Sync Project with Gradle Files**, chọn Run Configuration **Tarot Zodiac Pocket** rồi Run lại. Nếu cấu hình này chưa hiện, mở **Run → Edit Configurations**, xóa cấu hình `app` cũ và tạo **Android App** mới với module `android.app`, Launch **Specified Activity** là `com.zl.eye.reading.MainActivity`. Gradle JDK phải là JDK 21.
+Nếu Android Studio báo Activity không tồn tại sau khi đổi package, chọn **File → Sync Project with Gradle Files**, chọn Run Configuration **Serein Tarot** rồi Run lại. Nếu cấu hình này chưa hiện, mở **Run → Edit Configurations** và tạo **Android App** với module `android.app`, Launch **Specified Activity** là `com.zl.ob.tarot.zodiac.pocket.MainActivity`. Gradle JDK phải là JDK 21.
 
 ## Chế độ quảng cáo
 
 - `npm run dev` và `npm run build:qa` bật trang Advertising QA và dùng ad unit test của Google. Sau `build:qa`, chạy lại `npx cap sync android` trước khi build APK QA.
 - `npm run build` tạo bundle production, ẩn Advertising QA và dùng các ad unit trong `app/config.ts`.
-- Android dùng package `com.zl.eye.reading` cùng `google-services.json`/Firebase từ Eye Telling theo chỉ dẫn mentor. Package này xung đột với Eye Telling nếu hai APK được ký bằng chứng thư khác nhau; cần gỡ bản đang cài trước khi thử bản còn lại.
+- AppsFlyer dùng `keys.appsflyer.devKey` từ sheet và plugin `appsflyer-capacitor-plugin` thông qua `ALF.Analytics`. Chỉ Android production tự khởi tạo attribution; QA và web bỏ qua bước này.
+- Android dùng package `com.zl.ob.tarot.zodiac.pocket` cùng Firebase project `tarot-zodiac-pocket-zone` theo JSON được cung cấp từ sheet. Đây là ứng dụng Android riêng với dữ liệu cục bộ riêng so với bản package cũ; cài bản mới không tự chuyển dữ liệu cục bộ từ bản cũ.
 - Không nhấn quảng cáo thật trong quá trình QA nội bộ; dùng `build:qa` để kiểm thử thao tác quảng cáo an toàn.
 - Banner xuất hiện tại toàn bộ màn Tarot, Zodiac và Settings (trừ màn Advertising QA); app chừa đúng chiều cao banner ở đáy để quảng cáo không che nội dung.
+- Banner được tải trước ở trạng thái ẩn song song với database, dùng AdMob ngay khi SDK này sẵn sàng mà không chờ MAX. App giữ lại native view qua các màn và sau rewarded/interstitial; các thao tác banner chạy tuần tự để tránh tạo trùng. Production chỉ thử AdMob và MAX bằng ID thật trong config; nếu cả hai lỗi thì ẩn vị trí banner, không gọi nhánh banner demo của SDK.
+- Khi cả hai provider không tải được banner, app thử lại sau 30, 60 rồi tối đa 120 giây giữa các lượt. Việc thử lại dừng khi app vào nền hoặc route không hiển thị banner, tiếp tục khi quay lại; không lặp ngay lượt preload vừa thất bại.
+- Kiểm tra trên Redmi ngày 16/10/2026: banner mẫu tải thành công và qua instrumentation test preload ẩn/hiện lại cùng native view. Các ID thật từ sheet trả về AdMob `No fill` (3) và MAX `no eligible ads` (204). Cần chủ tài khoản đối chiếu cấu hình banner/waterfall và mapping AdMob trên dashboard; kiểm thử banner mẫu không xác nhận inventory thật đã sẵn sàng.
 - App Open không tự hiện khi khởi động để tránh chồng quảng cáo và làm gián đoạn lúc người dùng vừa mở app; định dạng này chỉ còn trong màn QA để kiểm tra riêng.
 - Interstitial được preload, thử hiển thị sau khi hoàn tất một lượt đọc hoặc khi người dùng chọn Rút lại/Trở về, với cooldown toàn cục 60 giây.
 - Rewarded nằm trong Card of the Day và hoàn toàn tùy chọn. Mỗi ngày có tối đa 3 lượt rewarded; mỗi callback `rewarded` mở khóa một trải bài làm rõ 3 lá mới, các lượt cũ vẫn xem lại được. Quảng cáo được preload khi app khởi động, tải bù khi vào màn và nạp lại sau mỗi lượt xem; đóng quảng cáo sớm không nhận thưởng. Độ dài video và thời điểm nút đóng xuất hiện do creative/mạng quảng cáo quyết định, không do app tự ép thời lượng.
@@ -206,7 +210,7 @@ Không sửa trực tiếp `004_translations.sql` vì đây là file được si
 1. Chạy `npm run verify`, đồng bộ Capacitor và tạo APK debug dùng cho mentor demo.
 2. Dùng `build:qa` để demo ba định dạng quảng cáo test và hoàn tất checklist hồi quy trên thiết bị Android mục tiêu.
 3. QA bản dịch máy của 11 ngôn ngữ trên thiết bị thật, ưu tiên kiểm tra ngữ nghĩa và tràn giao diện.
-4. Chốt icon/splash chính thức, versionCode/versionName, consent và chính sách quyền riêng tư; package hiện theo cấu hình Eye Telling của mentor.
+4. Chốt icon/splash chính thức, versionCode/versionName, consent và chính sách quyền riêng tư; kiểm thử quảng cáo thật và attribution với bộ cấu hình Tarot trước khi phát hành.
 5. Chuyển cấu hình release, cấu hình signing riêng, tạo AAB và kiểm tra bản cài từ kênh Internal Testing.
 
 ## CI

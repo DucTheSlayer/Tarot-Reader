@@ -307,7 +307,7 @@ label {
   z-index: 1;
   min-height: 0;
   margin: 0;
-  padding: 0 2px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 18px);
   overflow-y: auto;
   border: 0;
   scrollbar-width: none;
@@ -345,7 +345,6 @@ label {
   border-color: rgba(237, 219, 255, 0.58);
   background: linear-gradient(105deg, #b894ff, #7852ec);
   box-shadow: 0 12px 28px rgba(87, 50, 176, 0.34);
-  transform: translateY(-1px);
 }
 
 .language-list input {
@@ -399,7 +398,11 @@ label {
   font-weight: 800;
 }
 
-.language-list label:focus-within,
+.language-list label:focus-within {
+  outline: 2px solid #f4d98d;
+  outline-offset: -4px;
+}
+
 .language-screen__continue:focus-visible,
 .story-screen__nav:focus-visible,
 .story-screen__dots button:focus-visible {

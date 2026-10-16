@@ -7,7 +7,7 @@ export const config: Config = {
     dev: adsQaMode,
     isGame: false,
     isApp: true,
-    appName: 'Tarot Zodiac Pocket',
+    appName: 'Tarot Zodiac Pocket Zone',
     appVersion: '1.0',
     environment: adsQaMode ? 'dev' : 'production',
     hasChooseLanguageScreen: false,
@@ -19,13 +19,14 @@ export const config: Config = {
   keys: {
     applovin: {
       android: {
+        // SDK key confirmed against the full value supplied from the Tarot sheet.
         sdkKey:
           'eQt0q3679KmUyKeNcSzqC01eB-lILmfTnJoufGxpSn__n1NVhHLeMgxZOaICke451El4ZBfuZum9Qw4WxzpW52',
-        banner: '1ef5fff83b24e5bc',
-        mrec: 'aadcf48420ee7bdf',
-        interstitial: '3ae34d183afd1856',
-        rewarded: '5a3f29bcf5a022d7',
-        appOpen: 'b6b9f89100411bec',
+        banner: 'a9dd9b0347f7faa4',
+        mrec: '346fc522d7ed927a',
+        interstitial: 'ce264f1335f42a81',
+        rewarded: 'd5b8923b3904d789',
+        appOpen: 'c198857470c629a6',
       },
       ios: {
         sdkKey:
@@ -39,12 +40,13 @@ export const config: Config = {
     },
     admob: {
       android: {
-        appId: 'ca-app-pub-8467610367562059~6827880762',
-        banner: 'ca-app-pub-8467610367562059/9097006795',
-        interstitial: 'ca-app-pub-8467610367562059/1026945086',
-        rewarded: 'ca-app-pub-8467610367562059/3653108421',
-        openApp: 'ca-app-pub-8467610367562059/9643801704',
-        native: 'ca-app-pub-8467610367562059/2886821660',
+        appId: 'ca-app-pub-8467610367562059~4715426549',
+        // BN_Bidding01 (Auto refresh) is the active banner unit from the sheet.
+        banner: 'ca-app-pub-8467610367562059/1817413428',
+        interstitial: 'ca-app-pub-8467610367562059/9828152426',
+        rewarded: 'ca-app-pub-8467610367562059/5565086741',
+        openApp: 'ca-app-pub-8467610367562059/1183375641',
+        native: 'ca-app-pub-8467610367562059/8313347043',
       },
       ios: {
         appId: 'ca-app-pub-8467610367562059~6827880762',
@@ -55,11 +57,16 @@ export const config: Config = {
         native: 'ca-app-pub-8467610367562059/2886821660',
       },
     },
+    appsflyer: {
+      devKey: 'XM6HPCReBAqLH5uCaQHRDY',
+      iosAppId: '',
+      androidAppId: 'com.zl.ob.tarot.zodiac.pocket',
+    },
     firebase: {
-      apiKey: 'AIzaSyCxP5NJRYD1zzg4XvLPX4QJFyo9TVSZoX0',
-      projectId: 'eye-reading-5d10e',
-      appId: '1:710097540013:android:2c87b06e9103e58028c724',
-      messagingSenderId: '710097540013',
+      apiKey: 'AIzaSyBRcfmMKDHEJzheMm2pLI7-jqtvbR376vU',
+      projectId: 'tarot-zodiac-pocket-zone',
+      appId: '1:659896885597:android:a5b333a28e08d728e648b4',
+      messagingSenderId: '659896885597',
     },
   },
 }

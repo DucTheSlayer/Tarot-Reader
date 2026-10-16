@@ -1,11 +1,11 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "com.zl.eye.reading"
+    namespace = "com.zl.ob.tarot.zodiac.pocket"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.zl.eye.reading"
-        manifestPlaceholders = [admobAppId: "ca-app-pub-8467610367562059~6827880762"]
+        applicationId "com.zl.ob.tarot.zodiac.pocket"
+        manifestPlaceholders = [admobAppId: "ca-app-pub-8467610367562059~4715426549"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

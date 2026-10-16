@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, watch } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   bannerHeight,
@@ -12,19 +12,26 @@ import { shouldShowBannerForPath } from '../../services/adPolicy'
 
 const route = useRoute()
 
+function updateBanner(): void {
+  if (shouldShowBannerForPath(route.path) && document.visibilityState !== 'hidden') {
+    void showBannerAd()
+  } else {
+    void hideBannerAd()
+  }
+}
+
 watch(
   () => route.path,
-  (path) => {
-    if (shouldShowBannerForPath(path)) {
-      void showBannerAd()
-    } else {
-      void hideBannerAd()
-    }
-  },
+  updateBanner,
   { immediate: true }
 )
 
+onMounted(() => {
+  document.addEventListener('visibilitychange', updateBanner)
+})
+
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', updateBanner)
   void destroyBannerAd()
 })
 </script>

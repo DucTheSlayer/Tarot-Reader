@@ -82,7 +82,7 @@ function retryDatabase() {
       <template v-else>
         <div class="database-state__identity">
           <img class="database-state__icon" src="/assets/branding/app-icon.png" alt="" />
-          <h1>Tarot Zodiac Pocket</h1>
+          <h1>Tarot Zodiac Pocket Zone</h1>
         </div>
         <div class="database-state__loader">
           <p class="database-state__loading-label">

@@ -1,4 +1,4 @@
-package com.zl.eye.reading;
+package com.zl.ob.tarot.zodiac.pocket;
 
 import android.os.Looper;
 import android.view.View;
@@ -37,6 +37,54 @@ public class AdMobThreadRegressionTest {
         @Override public void reject(String message, String code, Exception exception, JSObject data) {
             error = message;
             completed.countDown();
+        }
+    }
+
+    @Test
+    public void preloadedBannerIsHiddenAndShowReusesItsNativeView() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            AtomicReference<TarotMainThreadAdMobPlugin> admob = new AtomicReference<>();
+            AtomicReference<TarotAdMobUiProxyPlugin> proxy = new AtomicReference<>();
+            scenario.onActivity(activity -> {
+                admob.set((TarotMainThreadAdMobPlugin) activity.getBridge().getPlugin("ALFAdMob").getInstance());
+                proxy.set((TarotAdMobUiProxyPlugin) activity.getBridge().getPlugin("TarotAdMobUiProxy").getInstance());
+            });
+            TestCall initialize = new TestCall("initialize", new JSObject().put("appId", "test"));
+            admob.get().initialize(initialize);
+            assertTrue(initialize.completed.await(30, TimeUnit.SECONDS));
+            assertNull(initialize.error);
+
+            TestCall preload = new TestCall("createBanner", new JSObject()
+                .put("adUnitId", TEST_BANNER).put("hidden", true).put("size", "ADAPTIVE"));
+            proxy.get().createBanner(preload);
+            assertTrue("A hidden test banner must complete loading", preload.completed.await(45, TimeUnit.SECONDS));
+            assertNull("Hidden preload must receive an ad before it is shown", preload.error);
+            AtomicReference<View> preloaded = new AtomicReference<>();
+            scenario.onActivity(activity -> {
+                ViewGroup root = activity.findViewById(android.R.id.content);
+                for (int i = 0; i < root.getChildCount(); i++) {
+                    View view = root.getChildAt(i);
+                    if (!"com.google.android.gms.ads.AdView".equals(view.getClass().getName())) continue;
+                    try {
+                        if (TEST_BANNER.equals(view.getClass().getMethod("getAdUnitId").invoke(view))) {
+                            preloaded.set(view);
+                        }
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError(error);
+                    }
+                }
+                assertNotNull(preloaded.get());
+                assertEquals("Preloading must not flash an ad over onboarding", View.GONE, preloaded.get().getVisibility());
+            });
+            TestCall show = new TestCall("showBanner", new JSObject().put("adUnitId", TEST_BANNER));
+            proxy.get().showBanner(show);
+            assertTrue(show.completed.await(10, TimeUnit.SECONDS));
+            assertNull(show.error);
+            scenario.onActivity(activity -> {
+                assertEquals(View.VISIBLE, preloaded.get().getVisibility());
+                assertNotNull("Restoring a banner must reuse its attached view", preloaded.get().getParent());
+            });
+            proxy.get().destroyBanner(new TestCall("destroyBanner", new JSObject().put("adUnitId", TEST_BANNER)));
         }
     }
 

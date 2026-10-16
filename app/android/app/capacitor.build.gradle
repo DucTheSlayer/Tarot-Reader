@@ -11,6 +11,7 @@ apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 dependencies {
     implementation project(':alf-app-sdk')
     implementation project(':capacitor-community-sqlite')
+    implementation project(':appsflyer-capacitor-plugin')
 
 }
 

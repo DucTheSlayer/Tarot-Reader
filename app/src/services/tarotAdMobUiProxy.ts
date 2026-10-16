@@ -12,6 +12,7 @@ interface ReadyResult {
 interface BannerOptions extends AdUnitOptions {
   position: 'TOP_CENTER' | 'BOTTOM_CENTER'
   size: 'ADAPTIVE' | 'BANNER'
+  hidden?: boolean
 }
 
 interface BannerSizeResult {
@@ -25,6 +26,10 @@ interface TarotAdMobUiProxyPlugin {
   showBanner(options: AdUnitOptions): Promise<void>
   hideBanner(options: AdUnitOptions): Promise<void>
   destroyBanner(options: AdUnitOptions): Promise<void>
+  createMaxBanner(options: BannerOptions): Promise<void>
+  showMaxBanner(options: AdUnitOptions): Promise<void>
+  hideMaxBanner(options: AdUnitOptions): Promise<void>
+  destroyMaxBanner(options: AdUnitOptions): Promise<void>
   loadInterstitial(options: AdUnitOptions): Promise<void>
   isInterstitialReady(options: AdUnitOptions): Promise<ReadyResult>
   showInterstitial(options: AdUnitOptions): Promise<void>

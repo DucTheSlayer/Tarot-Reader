@@ -12,6 +12,7 @@ import { loadCardStore } from './stores/cardStore'
 import { loadZodiacStore } from './stores/zodiacStore'
 import {
   initializeAdvertising,
+  preloadBannerAd,
   warmInterstitialAd,
   warmRewardedAd
 } from './services/advertising'
@@ -21,17 +22,20 @@ async function bootstrap() {
   await router.isReady()
 
   const startBackgroundServices = async () => {
+    // Start ad SDKs and cache a hidden banner while the local database opens.
+    // The banner can use AdMob as soon as it is ready, independently of MAX.
+    const advertisingReady = initializeAdvertising()
+    void preloadBannerAd()
+    void advertisingReady.then(() => {
+      warmInterstitialAd()
+      warmRewardedAd()
+    })
+
     try {
       await Promise.all([loadCardStore(), loadZodiacStore()])
     } catch (error) {
       console.error('Failed to initialize the local content database.', error)
     }
-
-    const advertisingReady = initializeAdvertising()
-    void advertisingReady.then(() => {
-      warmInterstitialAd()
-      warmRewardedAd()
-    })
   }
 
   // Give the WebView one frame to paint Home or the loading state before

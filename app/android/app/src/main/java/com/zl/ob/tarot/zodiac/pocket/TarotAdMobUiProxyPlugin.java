@@ -1,4 +1,4 @@
-package com.zl.eye.reading;
+package com.zl.ob.tarot.zodiac.pocket;
 
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,6 +11,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import alf.admob.ALFAdMobPlugin;
+import alf.applovin.ALFAppLovinMAXPlugin;
 
 /**
  * App-owned compatibility proxy. Capacitor invokes plugin methods on a worker
@@ -42,7 +43,75 @@ public class TarotAdMobUiProxyPlugin extends Plugin {
 
     @PluginMethod
     public void createBanner(PluginCall call) {
-        onUiThread(call, plugin -> plugin.createBanner(call));
+        onUiThread(call, plugin -> {
+            plugin.createBanner(call);
+            hidePreloadedBanner(call);
+        });
+    }
+
+    private boolean matchesBanner(View view, String adUnitId) {
+        String className = view.getClass().getName();
+        if (!"com.google.android.gms.ads.AdView".equals(className)
+                && !"com.applovin.mediation.ads.MaxAdView".equals(className)) return false;
+        try {
+            return adUnitId.equals(view.getClass().getMethod("getAdUnitId").invoke(view));
+        } catch (ReflectiveOperationException error) {
+            return false;
+        }
+    }
+
+    private void hidePreloadedBanner(PluginCall call) {
+        if (!Boolean.TRUE.equals(call.getBoolean("hidden", false))) return;
+        String adUnitId = call.getString("adUnitId");
+        if (adUnitId == null) return;
+        ViewGroup content = getActivity().findViewById(android.R.id.content);
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View view = content.getChildAt(i);
+            if (matchesBanner(view, adUnitId)) view.setVisibility(View.GONE);
+        }
+    }
+
+    @FunctionalInterface
+    private interface MaxBannerAction {
+        void run(ALFAppLovinMAXPlugin plugin);
+    }
+
+    private void onMaxUiThread(PluginCall call, MaxBannerAction action) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                PluginHandle handle = getBridge().getPlugin("ALFAppLovinMAX");
+                if (handle == null || !(handle.getInstance() instanceof ALFAppLovinMAXPlugin)) {
+                    call.reject("AppLovin plugin is unavailable");
+                    return;
+                }
+                action.run((ALFAppLovinMAXPlugin) handle.getInstance());
+            } catch (Exception error) {
+                call.reject("AppLovin banner operation failed", error);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void createMaxBanner(PluginCall call) {
+        onMaxUiThread(call, plugin -> {
+            plugin.createBanner(call);
+            hidePreloadedBanner(call);
+        });
+    }
+
+    @PluginMethod
+    public void showMaxBanner(PluginCall call) {
+        onMaxUiThread(call, plugin -> plugin.showBanner(call));
+    }
+
+    @PluginMethod
+    public void hideMaxBanner(PluginCall call) {
+        onMaxUiThread(call, plugin -> plugin.hideBanner(call));
+    }
+
+    @PluginMethod
+    public void destroyMaxBanner(PluginCall call) {
+        onMaxUiThread(call, plugin -> plugin.destroyBanner(call));
     }
 
     @PluginMethod
@@ -57,7 +126,8 @@ public class TarotAdMobUiProxyPlugin extends Plugin {
             int heightPx = 0;
             for (int i = 0; i < content.getChildCount(); i++) {
                 View child = content.getChildAt(i);
-                if ("com.google.android.gms.ads.AdView".equals(child.getClass().getName())) {
+                if ("com.google.android.gms.ads.AdView".equals(child.getClass().getName())
+                        || "com.applovin.mediation.ads.MaxAdView".equals(child.getClass().getName())) {
                     heightPx = Math.max(child.getHeight(), child.getLayoutParams().height);
                     break;
                 }
@@ -76,7 +146,25 @@ public class TarotAdMobUiProxyPlugin extends Plugin {
 
     @PluginMethod
     public void destroyBanner(PluginCall call) {
-        onUiThread(call, plugin -> plugin.destroyBanner(call));
+        onUiThread(call, plugin -> {
+            plugin.destroyBanner(call);
+            // The SDK removes failed loads from its map but can leave their
+            // views attached. Clean those up before a retry or MAX fallback.
+            String adUnitId = call.getString("adUnitId");
+            if (adUnitId == null) return;
+            ViewGroup content = getActivity().findViewById(android.R.id.content);
+            for (int i = content.getChildCount() - 1; i >= 0; i--) {
+                View child = content.getChildAt(i);
+                if (!"com.google.android.gms.ads.AdView".equals(child.getClass().getName())
+                        || !matchesBanner(child, adUnitId)) continue;
+                content.removeView(child);
+                try {
+                    child.getClass().getMethod("destroy").invoke(child);
+                } catch (ReflectiveOperationException ignored) {
+                    // Detaching the orphan still prevents it covering the UI.
+                }
+            }
+        });
     }
 
     @PluginMethod
