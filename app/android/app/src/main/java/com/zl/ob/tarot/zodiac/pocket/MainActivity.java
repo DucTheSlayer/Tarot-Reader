@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
             WebView.setWebContentsDebuggingEnabled(true);
         }
         registerPlugin(TarotAdMobUiProxyPlugin.class);
+        registerPlugin(TarotLoadingAdPlugin.class);
+        registerPlugin(TarotStartupInterstitialPlugin.class);
         // Initial plugins are appended after auto-loaded SDK classes in load().
         // Register the safe ALFAdMob replacement last so production SDK calls
         // cannot overwrite or bypass it when Capacitor builds the bridge.
@@ -37,11 +39,9 @@ public class MainActivity extends BridgeActivity {
 
     private void applySystemBarInsets() {
         View webView = bridge.getWebView();
-        int initialLeft = webView.getPaddingLeft();
-        int initialTop = webView.getPaddingTop();
-        int initialRight = webView.getPaddingRight();
-        int initialBottom = webView.getPaddingBottom();
-        int initialBottomMargin = ((ViewGroup.MarginLayoutParams) webView.getLayoutParams()).bottomMargin;
+        ViewGroup.MarginLayoutParams initialParams = (ViewGroup.MarginLayoutParams) webView.getLayoutParams();
+        int initialTopMargin = initialParams.topMargin;
+        int initialBottomMargin = initialParams.bottomMargin;
 
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, windowInsets) -> {
             Insets topInsets = windowInsets.getInsets(
@@ -49,15 +49,14 @@ public class MainActivity extends BridgeActivity {
                     | WindowInsetsCompat.Type.displayCutout()
             );
             Insets bottomInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
-            view.setPadding(
-                initialLeft,
-                initialTop + topInsets.top,
-                initialRight,
-                initialBottom
-            );
+            // WebView padding does not shrink the CSS viewport. Using it for
+            // the status bar left a CSS slot apparently visible while native
+            // bounds rejected its bottom edge. Margins resize both viewports.
             ViewGroup.MarginLayoutParams layoutParams = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+            int topMargin = initialTopMargin + topInsets.top;
             int bottomMargin = initialBottomMargin + bottomInsets.bottom;
-            if (layoutParams.bottomMargin != bottomMargin) {
+            if (layoutParams.topMargin != topMargin || layoutParams.bottomMargin != bottomMargin) {
+                layoutParams.topMargin = topMargin;
                 layoutParams.bottomMargin = bottomMargin;
                 view.setLayoutParams(layoutParams);
             }

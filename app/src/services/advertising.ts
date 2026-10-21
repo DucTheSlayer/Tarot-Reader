@@ -62,6 +62,10 @@ let rewardedLoadPromise: Promise<void> | null = null
 let lastFullscreenAdAt = 0
 let removeRewardListeners: (() => void) | null = null
 
+export function recordStartupInterstitialClosed(): void {
+  lastFullscreenAdAt = Date.now()
+}
+
 function isAndroid(): boolean {
   return Capacitor.getPlatform() === 'android'
 }
@@ -137,7 +141,7 @@ function initializeAdControllers(): Promise<void> {
   return controllerInitializationPromise
 }
 
-async function waitForBannerProvider(provider: LoadedBanner['provider']): Promise<boolean> {
+export async function initializeAdProvider(provider: LoadedBanner['provider']): Promise<boolean> {
   await initializeAdControllers()
   return (provider === 'admob' ? adMobInitializationPromise : appLovinInitializationPromise) ?? false
 }
@@ -211,7 +215,7 @@ async function loadBanner(): Promise<LoadedBanner | null> {
 
   // Own the provider selection: production never falls back to Google's demo IDs.
   for (const banner of candidates) {
-    if (!banner.adUnitId || !(await waitForBannerProvider(banner.provider))) continue
+    if (!banner.adUnitId || !(await initializeAdProvider(banner.provider))) continue
     try {
       if (banner.provider === 'admob') {
         const client = isAndroid() ? TarotAdMobUiProxy : ALFAdMob

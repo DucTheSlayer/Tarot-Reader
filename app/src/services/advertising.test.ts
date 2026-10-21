@@ -272,4 +272,16 @@ describe('native banner lifecycle', () => {
     expect(mocks.native.createBanner).toHaveBeenCalledTimes(1)
     expect(mocks.sdk.Ads.ShowBannerAd).not.toHaveBeenCalled()
   })
+
+  it('respects the fullscreen cooldown after the startup interstitial closes', async () => {
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    await vi.waitFor(() => expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalled())
+    ads.recordStartupInterstitialClosed()
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(false)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(true)
+  })
 })

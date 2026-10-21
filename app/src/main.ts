@@ -13,9 +13,9 @@ import { loadZodiacStore } from './stores/zodiacStore'
 import {
   initializeAdvertising,
   preloadBannerAd,
-  warmInterstitialAd,
   warmRewardedAd
 } from './services/advertising'
+import { preloadStartupInterstitial } from './services/startupInterstitial'
 
 async function bootstrap() {
   createApp(App).use(i18n).use(router).mount('#app')
@@ -26,8 +26,8 @@ async function bootstrap() {
     // The banner can use AdMob as soon as it is ready, independently of MAX.
     const advertisingReady = initializeAdvertising()
     void preloadBannerAd()
+    preloadStartupInterstitial()
     void advertisingReady.then(() => {
-      warmInterstitialAd()
       warmRewardedAd()
     })
 

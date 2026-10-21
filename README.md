@@ -6,7 +6,7 @@ Tarot Zodiac Pocket là ứng dụng Tarot và Zodiac chạy offline, ưu tiên 
 
 ## Trạng thái
 
-MVP web và Android đã chạy được trên thiết bị thật. Cấu hình Android đã cập nhật tên app, package, Firebase, 5 MAX ad unit, bộ AdMob và AF Key từ sheet Tarot; MAX SDK Key đã được đối chiếu và trùng với giá trị hiện có. AppsFlyer được khởi tạo trên Android production; bản QA dùng ad unit test của Google và không tự khởi tạo AppsFlyer. Xem `cau-hinh-tu-sheet.md` để biết trạng thái từng mục. Bộ unit test hiện có 115 ca, gồm 15 ca hồi quy vòng đời banner; dự án còn có kiểm tra bản dịch/database, production web build và Android debug build.
+MVP web và Android đã chạy được trên thiết bị thật. Cấu hình Android đã cập nhật tên app, package, Firebase, 5 MAX ad unit, bộ AdMob và AF Key từ sheet Tarot; MAX SDK Key đã được đối chiếu và trùng với giá trị hiện có. AppsFlyer được khởi tạo trên Android production; bản QA dùng ad unit test của Google và không tự khởi tạo AppsFlyer. Bộ unit test hiện có 115 ca, gồm 15 ca hồi quy vòng đời banner; dự án còn có kiểm tra bản dịch/database, production web build và Android debug build.
 
 ### Đã có
 
@@ -126,6 +126,8 @@ $env:JAVA_HOME = 'C:\Users\<username>\.jdks\jbr-21.0.11'
 APK cuối nằm tại `D:\TarotReader\app\android\app\build\outputs\apk\debug\app-debug.apk`. APK vẫn được ký debug và chưa phải bản release để đăng Google Play, nhưng bundle web mặc định dùng cấu hình quảng cáo production. Khi chạy trực tiếp trong Android Studio, chọn đúng JDK 21, thiết bị đã bật USB debugging và nhấn **Run app**; không bắt buộc cài APK thủ công.
 
 Nếu Android Studio báo Activity không tồn tại sau khi đổi package, chọn **File → Sync Project with Gradle Files**, chọn Run Configuration **Serein Tarot** rồi Run lại. Nếu cấu hình này chưa hiện, mở **Run → Edit Configurations** và tạo **Android App** với module `android.app`, Launch **Specified Activity** là `com.zl.ob.tarot.zodiac.pocket.MainActivity`. Gradle JDK phải là JDK 21.
+
+APK gửi sếp đặt trong `Ban-gui-sep/`, thống nhất tên `Tarot-Zodiac-Pocket-Zone_YYYY-MM-DD_<loại-bản>.apk`, với ngày theo múi giờ Việt Nam. Dùng `qa` cho bản quảng cáo thử nghiệm và `production-review` cho bản cấu hình production ký bằng khóa thử nghiệm để cài kiểm tra. Nếu có nhiều bản cùng loại trong một ngày, thêm `_02`, `_03` trước `.apk`, không ghi đè bản đã gửi. Ví dụ: `Tarot-Zodiac-Pocket-Zone_2026-10-16_production-review.apk`.
 
 ## Chế độ quảng cáo
 

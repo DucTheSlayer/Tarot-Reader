@@ -4,6 +4,8 @@
 > Mọi route/state/component tham chiếu theo `screen.md`.
 > Đặc tả Love/Money và luồng Daily đã được đồng bộ với tài liệu tổng quan; code hiện tại là nguồn kiểm chứng cuối cùng khi chạy checklist beta.
 
+Kế hoạch quảng cáo và bảng điền ID được quản lý riêng tại [ads-plan.md](ads-plan.md).
+
 ---
 
 ## 0. Quyết định đã chốt (Phase 0) — theo gợi ý mặc định

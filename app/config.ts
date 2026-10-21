@@ -23,7 +23,7 @@ export const config: Config = {
         sdkKey:
           'eQt0q3679KmUyKeNcSzqC01eB-lILmfTnJoufGxpSn__n1NVhHLeMgxZOaICke451El4ZBfuZum9Qw4WxzpW52',
         banner: 'a9dd9b0347f7faa4',
-        mrec: '346fc522d7ed927a',
+        mrec: '34f6c522d7ed927a',
         interstitial: 'ce264f1335f42a81',
         rewarded: 'd5b8923b3904d789',
         appOpen: 'c198857470c629a6',
@@ -70,3 +70,24 @@ export const config: Config = {
     },
   },
 }
+
+// The sheet's MREC_Meta column is an AdMob ad unit: request it through
+// AdMob mediation, rather than treating it as a direct Meta placement ID.
+export const loadingAdsConfig = {
+  units: [
+    { name: 'MREC_Meta', provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6983290797' },
+    { name: 'MREC_Native', provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5438364124' },
+    { name: 'MREC_MAX', provider: 'appLovin', adUnitId: '34f6c522d7ed927a' }
+  ],
+  attemptTimeoutMs: 4_000,
+  showTimeoutMs: 2_000,
+  displayMs: 5_000
+} as const
+
+// Introduction slides remain usable while ads load, so their background
+// requests can tolerate a slower network without extending the launch screen.
+export const onboardingAdsConfig = {
+  nativeTimeoutMs: 8_000,
+  mrecTimeoutMs: 12_000,
+  qaVideoAdUnitId: 'ca-app-pub-3940256099942544/1044960115'
+} as const

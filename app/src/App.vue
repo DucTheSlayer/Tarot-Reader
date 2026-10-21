@@ -5,6 +5,12 @@ import { useRoute } from 'vue-router'
 import { useCardStore } from './stores/cardStore'
 import { useZodiacStore } from './stores/zodiacStore'
 import AdBannerHost from './components/ads/AdBannerHost.vue'
+import LoadingAdHost from './components/ads/LoadingAdHost.vue'
+import { loadingAdFinished } from './services/loadingAdvertising'
+import {
+  showStartupInterstitialAfterLoading,
+  startupInterstitialFinished
+} from './services/startupInterstitial'
 
 const { t } = useI18n()
 const cardStore = useCardStore()
@@ -14,10 +20,12 @@ const route = useRoute()
 const isHome = computed(() => route.name === 'tarot-home' || route.name === 'zodiac-home')
 const requiresCards = computed(() => isHome.value || route.meta.requiresCards === true)
 const requiresZodiac = computed(() => isHome.value || route.meta.requiresZodiac === true)
-const isReady = computed(() =>
+const contentReady = computed(() =>
+  loadingAdFinished.value &&
   (!requiresCards.value || cardStore.status.value === 'ready') &&
   (!requiresZodiac.value || zodiacStore.status.value === 'ready')
 )
+const isReady = computed(() => contentReady.value && startupInterstitialFinished.value)
 const hasError = computed(() =>
   (requiresCards.value && cardStore.status.value === 'error') ||
   (requiresZodiac.value && zodiacStore.status.value === 'error')
@@ -27,6 +35,10 @@ const errorMessage = computed(
     ? cardStore.errorMessage.value
     : zodiacStore.errorMessage.value
 )
+
+watch([contentReady, hasError], ([ready, error]) => {
+  if (ready && !error) void showStartupInterstitialAfterLoading()
+}, { immediate: true })
 
 const loadingProgress = ref(8)
 let progressTimer: ReturnType<typeof setInterval> | undefined
@@ -67,7 +79,7 @@ function retryDatabase() {
     <AdBannerHost />
   </div>
 
-  <main v-else class="database-state">
+  <main v-else class="database-state" :class="{ 'database-state--with-ad': !loadingAdFinished && !hasError }">
     <div class="database-state__stars" aria-hidden="true" />
     <div class="database-state__zodiac" aria-hidden="true" />
     <div class="database-state__panel" role="status" aria-live="polite">
@@ -84,6 +96,7 @@ function retryDatabase() {
           <img class="database-state__icon" src="/assets/branding/app-icon.png" alt="" />
           <h1>Tarot Zodiac Pocket Zone</h1>
         </div>
+        <LoadingAdHost v-if="!loadingAdFinished" />
         <div class="database-state__loader">
           <p class="database-state__loading-label">
             {{ t('database.loadingTitle') }} ({{ loadingProgress }}%)…
@@ -190,6 +203,31 @@ function retryDatabase() {
 .database-state__identity {
   margin: auto 0;
   transform: translateY(6vh);
+}
+
+.database-state--with-ad {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.database-state--with-ad .database-state__panel {
+  gap: 16px;
+}
+
+.database-state--with-ad .database-state__identity {
+  flex: 1;
+  margin: 0;
+  padding: 12px 0;
+  transform: none;
+}
+
+.database-state--with-ad .database-state__icon {
+  width: clamp(64px, 14vh, 108px);
+  margin-bottom: 12px;
+}
+
+.database-state--with-ad .database-state__loader {
+  padding-bottom: 0;
 }
 
 .database-state__icon {

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Capacitor } from '@capacitor/core'
 import { hasAppMessages, setAppLocale } from '../../i18n'
 import {
   isPublishedLocale,
@@ -10,6 +11,7 @@ import {
 } from '../../i18n/locales'
 import { completeOnboarding } from '../../data/onboarding'
 import ChevronIcon from '../../components/common/ChevronIcon.vue'
+import OnboardingNativeAd from '../../components/ads/OnboardingNativeAd.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -17,6 +19,12 @@ const router = useRouter()
 const reviewing = computed(() => route.name === 'usage-guide')
 const page = ref(reviewing.value ? 1 : 0)
 const touchStartX = ref<number | null>(null)
+const nativeSupported = Capacitor.getPlatform() === 'android'
+const introAd = ref<InstanceType<typeof OnboardingNativeAd> | null>(null)
+const adReserved = ref(nativeSupported)
+const leaving = ref(false)
+const hasIntroAd = computed(() => nativeSupported && !reviewing.value && page.value > 0)
+const compactStory = computed(() => hasIntroAd.value && adReserved.value)
 
 const languages = LOCALE_OPTIONS.filter(
   ({ value }) => isPublishedLocale(value) && hasAppMessages(value)
@@ -77,25 +85,38 @@ function selectLanguage(value: AppLocale) {
   setAppLocale(value)
 }
 
-function finish() {
+async function finish() {
+  if (leaving.value) return
+  leaving.value = true
+  await introAd.value?.dispose()
   if (reviewing.value) {
-    void router.replace('/settings')
+    await router.replace('/settings')
     return
   }
 
   completeOnboarding()
-  void router.replace('/tarot')
+  await router.replace('/tarot')
 }
 
 function goNext() {
+  if (leaving.value) return
   if (isLastSlide.value) {
-    finish()
+    void finish()
     return
   }
+  if (page.value === 0) adReserved.value = nativeSupported
   page.value += 1
 }
 
-function goPrevious() {
+async function goPrevious() {
+  if (leaving.value) return
+  if (page.value === 1 && !reviewing.value) {
+    leaving.value = true
+    await introAd.value?.dispose()
+    page.value = 0
+    leaving.value = false
+    return
+  }
   if (page.value > (reviewing.value ? 1 : 0)) {
     page.value -= 1
     return
@@ -104,6 +125,7 @@ function goPrevious() {
 }
 
 function goToSlide(index: number) {
+  if (leaving.value) return
   page.value = index + 1
 }
 
@@ -122,7 +144,8 @@ function handleTouchEnd(event: TouchEvent) {
 </script>
 
 <template>
-  <main class="onboarding" @touchstart.passive="handleTouchStart" @touchend.passive="handleTouchEnd">
+  <main class="onboarding" :class="{ 'onboarding--with-ad': compactStory }">
+    <div class="onboarding__pages" @touchstart.passive="handleTouchStart" @touchend.passive="handleTouchEnd">
     <Transition name="page" mode="out-in">
       <section v-if="page === 0" key="language" class="language-screen">
         <header class="language-screen__header">
@@ -178,7 +201,7 @@ function handleTouchEnd(event: TouchEvent) {
           <p class="story-screen__description">{{ t(activeSlide.body) }}</p>
 
           <div class="story-screen__controls">
-            <button type="button" class="story-screen__nav" :aria-label="t('common.back')" @click="goPrevious">
+            <button type="button" class="story-screen__nav" :disabled="leaving" :aria-label="t('common.back')" @click="goPrevious">
               <ChevronIcon />
             </button>
             <nav class="story-screen__dots" :aria-label="t('onboarding.stepsTitle')">
@@ -186,6 +209,7 @@ function handleTouchEnd(event: TouchEvent) {
                 v-for="(slide, index) in slides"
                 :key="slide.key"
                 type="button"
+                :disabled="leaving"
                 :class="{ active: index === activeSlideIndex }"
                 :aria-current="index === activeSlideIndex ? 'step' : undefined"
                 :aria-label="t(slide.title)"
@@ -195,6 +219,7 @@ function handleTouchEnd(event: TouchEvent) {
             <button
               type="button"
               class="story-screen__nav"
+              :disabled="leaving"
               :aria-label="isLastSlide ? t('onboarding.start') : t('common.explore')"
               @click="goNext"
             >
@@ -204,18 +229,71 @@ function handleTouchEnd(event: TouchEvent) {
         </div>
       </section>
     </Transition>
+    </div>
+    <OnboardingNativeAd
+      v-if="hasIntroAd"
+      ref="introAd"
+      @reserved-change="adReserved = $event"
+    />
   </main>
 </template>
 
 <style scoped>
 .onboarding {
   position: relative;
+  display: flex;
   height: 100%;
   min-height: 0;
   overflow: hidden;
   color: #fff;
   background: #120b2b;
   font-family: var(--font-sans);
+  flex-direction: column;
+}
+
+.onboarding__pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.onboarding--with-ad {
+  gap: 12px;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+}
+
+.onboarding--with-ad .story-screen {
+  width: calc(100% - 24px);
+  margin: 0 12px;
+  border: 1px solid rgba(202, 169, 250, 0.1);
+  border-radius: 22px;
+}
+
+.onboarding--with-ad .story-screen__veil {
+  background: linear-gradient(180deg, transparent 8%, rgba(17, 8, 39, 0.24) 32%, #160d32 80%);
+}
+
+.onboarding--with-ad .story-screen__content {
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 10px 16px 12px;
+}
+
+.onboarding--with-ad .story-screen__content h1 {
+  font-size: clamp(20px, 5.6vw, 26px);
+  line-height: 1.22;
+}
+
+.onboarding--with-ad .story-screen__description {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.onboarding--with-ad .story-screen__controls {
+  margin-top: 10px;
 }
 
 button,

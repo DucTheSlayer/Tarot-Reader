@@ -1,8 +1,8 @@
 export const INTERSTITIAL_COOLDOWN_MS = 60_000
 export const MIN_BANNER_HEIGHT_PX = 50
 
-// Full-screen ads must not interrupt startup. App Open remains available only
-// from the dedicated QA screen so each format can still be tested in isolation.
+// The startup placement uses MAX Interstitial after loading. App Open remains
+// available only from QA so the two fullscreen formats cannot overlap at launch.
 export const APP_OPEN_AT_STARTUP_ENABLED = false
 
 const BANNER_ROUTE_PREFIXES = ['/tarot', '/zodiac', '/settings'] as const
