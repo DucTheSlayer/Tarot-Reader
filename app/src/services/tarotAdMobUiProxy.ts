@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core'
-import type { NativeAdData } from '@alf/app-sdk'
+import type { ALFAdMob, NativeAdData } from '@alf/app-sdk'
 
 interface AdUnitOptions {
   adUnitId: string
@@ -23,6 +23,7 @@ interface BannerSizeResult {
 interface TarotAdMobUiProxyPlugin {
   createBanner(options: BannerOptions): Promise<BannerSizeResult>
   getBannerHeight(): Promise<{ height: number }>
+  getBannerState(options: AdUnitOptions): Promise<{ exists: boolean; visible: boolean; height: number }>
   showBanner(options: AdUnitOptions): Promise<void>
   hideBanner(options: AdUnitOptions): Promise<void>
   destroyBanner(options: AdUnitOptions): Promise<void>
@@ -39,9 +40,10 @@ interface TarotAdMobUiProxyPlugin {
   loadOpenAppAd(options: AdUnitOptions): Promise<void>
   isOpenAppAdReady(options: AdUnitOptions): Promise<ReadyResult>
   showOpenAppAd(options: AdUnitOptions): Promise<void>
-  loadNativeAd(options: AdUnitOptions): Promise<NativeAdData>
-  destroyNativeAd(options: AdUnitOptions): Promise<void>
-  reportNativeAdClick(options: AdUnitOptions): Promise<void>
+  loadNativeAd(options: Parameters<typeof ALFAdMob.loadNativeAd>[0]): Promise<NativeAdData>
+  showNativeAd(options: Parameters<typeof ALFAdMob.showNativeAd>[0]): Promise<void>
+  updateNativeAdRect(options: Parameters<typeof ALFAdMob.updateNativeAdRect>[0]): Promise<void>
+  destroyNativeAd(options: Parameters<typeof ALFAdMob.destroyNativeAd>[0]): Promise<void>
 }
 
 export const TarotAdMobUiProxy = registerPlugin<TarotAdMobUiProxyPlugin>(

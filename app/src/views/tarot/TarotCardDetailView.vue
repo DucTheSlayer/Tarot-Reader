@@ -9,7 +9,9 @@ import MysticalBackground from '../../components/common/MysticalBackground.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import TarotGlyph from '../../components/tarot/TarotGlyph.vue'
 import { useCardStore } from '../../stores/cardStore'
-import type { TarotSuit } from '../../types/tarotCard'
+import type { TarotCard, TarotSuit } from '../../types/tarotCard'
+
+const props = defineProps<{ cardOverride?: TarotCard; embedded?: boolean }>()
 
 type CardInsight = [keywords: [string, string, string], caution: string, question: string]
 const insights = cardInsightsVi as unknown as Record<string, CardInsight>
@@ -34,7 +36,7 @@ const route = useRoute()
 const cardStore = useCardStore()
 const returnTo = computed(() => route.query.from === '/tarot/daily' ? '/tarot/daily' : '/tarot/library')
 const card = computed(() =>
-  cardStore.cards.value.find((item) => item.id === String(route.params.cardId))
+  props.cardOverride ?? cardStore.cards.value.find((item) => item.id === String(route.params.cardId))
 )
 const insight = computed(() => i18n.global.locale.value === 'vi' && card.value
   ? insights[card.value.id] ?? null
@@ -58,7 +60,7 @@ const answerLabel = computed(() => {
 <template>
   <main class="screen card-detail">
     <MysticalBackground />
-    <ScreenHeader :title="card?.name ?? ui('Card not found')" :back-to="returnTo" />
+    <ScreenHeader v-if="!embedded" :title="card?.name ?? ui('Card not found')" :back-to="returnTo" />
 
     <div v-if="card" class="card-detail__scroll">
       <section class="card-detail__hero">

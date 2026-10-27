@@ -6,7 +6,7 @@ export const MIN_BANNER_HEIGHT_PX = 50
 export const APP_OPEN_AT_STARTUP_ENABLED = false
 
 const BANNER_ROUTE_PREFIXES = ['/tarot', '/zodiac', '/settings'] as const
-const BANNER_EXCLUDED_ROUTES = new Set(['/settings/ad-test'])
+const BANNER_EXCLUDED_ROUTES = new Set(['/settings/ad-test', '/settings/profile'])
 
 export function shouldShowBannerForPath(path: string): boolean {
   if (BANNER_EXCLUDED_ROUTES.has(path)) return false

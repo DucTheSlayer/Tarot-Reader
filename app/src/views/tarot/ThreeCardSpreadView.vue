@@ -12,6 +12,9 @@ import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import { openCardDetails } from '../../services/cardDetails'
 
 function browserStorage(kind: 'sessionStorage' | 'localStorage'): Storage | undefined {
   try { return window[kind] } catch { return undefined }
@@ -20,6 +23,7 @@ const selection = useCardSelection(getCardsSnapshot(), 3, browserStorage('sessio
 const { snapshot, candidates, cards, phase: drawPhase } = selection
 // A saved reading must never bypass the question step on a fresh entry.
 const hasStarted = ref(false)
+const allRead = ref(false)
 const phase = computed(() => hasStarted.value ? drawPhase.value : 'initial')
 const root = ref<HTMLElement | null>(null)
 const question = ref(snapshot.value?.question ?? '')
@@ -41,6 +45,7 @@ const suggestedQuestions = computed(() => [
 function startDraw() {
   if (!canStart.value || phase.value !== 'initial') return
   selection.start(question.value, mode.value)
+  allRead.value = false
   hasStarted.value = true
   scrollToTop()
 }
@@ -51,11 +56,13 @@ function chooseMode(value: DrawMode) {
 }
 
 function drawAgain() {
+  allRead.value = false
   selection.start(trimmedQuestion.value, mode.value)
   scrollToTop()
 }
 
 function changeQuestion() {
+  allRead.value = false
   question.value = snapshot.value?.question ?? trimmedQuestion.value
   hasStarted.value = false
   selection.reset()
@@ -104,17 +111,13 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
             :manual="snapshot.mode === 'manual'"
             @select="selection.select"
             @deselect="selection.deselect"
+            @detail="openCardDetails(cards[$event])"
           />
           <template v-if="phase === 'result'">
-            <div class="spread__cards reveal-item reveal-item--2">
-              <CardResultItem
-                v-for="card in cards"
-                :key="card.id"
-                :card="card"
-                :show-image="false"
-              />
-            </div>
-            <section class="spread__message reveal-item reveal-item--3">
+            <CardReadingPanel :key="cards.map(card => card.id).join(',')" :cards="cards" @all-read="allRead = true">
+              <template #default="{ card }"><CardResultItem :card="card" :show-image="false" /></template>
+            </CardReadingPanel>
+            <section v-if="allRead" class="spread__message reveal-item reveal-item--3">
               <p class="spread__message-eyebrow">{{ ui("Combined message") }}</p>
               <p class="spread__message-body">{{ combinedMessage }}</p>
             </section>
@@ -153,6 +156,7 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
         </form>
       </Transition>
     </ScreenContent>
+    <ReadingNativeAd v-if="phase === 'result'" />
   </main>
 </template>
 

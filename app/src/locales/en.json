@@ -78,5 +78,36 @@
   "database": {
     "errorTitle": "Unable to open the mystic library", "retry": "Try again",
     "loadingTitle": "Opening the mystic library", "loadingDescription": "Preparing 78 Tarot cards and 12 zodiac signs…"
+  },
+  "adDisplay": { "advertisement": "Advertisement", "close": "Close ad" },
+  "readingAds": {"read":"Read card","detail":"Card detail","detailWithAd":"View ad to open details","preparing":"Preparing an ad…","closeDetail":"Close card detail","chooseCard":"Choose a card to read","cardNumber":"Card {number}","flipCard":"Reveal card {number}","flipFirst":"Reveal this card before reading"},
+  "profile": {
+    "title": "Your profile",
+    "settingUpTitle": "Setting up your profile",
+    "settingUpBody": "Just a moment. Your space is almost ready.",
+    "nameTitle": "What should we call you?",
+    "nameBody": "Choose the name you would like to use in this space.",
+    "nameLabel": "Name",
+    "namePlaceholder": "Your name",
+    "birthDateTitle": "When were you born?",
+    "birthDateBody": "Add your date of birth to your profile. You can change it later.",
+    "birthDateLabel": "Date of birth",
+    "birthTimeTitle": "What time were you born?",
+    "birthTimeBody": "Add your birth time if you know it. You can skip this step.",
+    "birthTimeLabel": "Time of birth",
+    "genderTitle": "How do you describe your gender?",
+    "genderBody": "Choose the option that feels right for you, or skip this step.",
+    "genderLabel": "Gender",
+    "female": "Female",
+    "male": "Male",
+    "other": "Other",
+    "undisclosed": "Prefer not to say",
+    "next": "Next",
+    "save": "Save profile",
+    "skip": "Skip for now",
+    "unknownTime": "I don’t know, skip",
+    "localOnly": "Your profile is saved only on this device.",
+    "invalidDate": "Choose a valid date from 1900 through today.",
+    "invalidTime": "Choose a valid time."
   }
 }

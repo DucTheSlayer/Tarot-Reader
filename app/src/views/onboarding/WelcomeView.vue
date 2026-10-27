@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Capacitor } from '@capacitor/core'
@@ -12,6 +12,7 @@ import {
 import { completeOnboarding } from '../../data/onboarding'
 import ChevronIcon from '../../components/common/ChevronIcon.vue'
 import OnboardingNativeAd from '../../components/ads/OnboardingNativeAd.vue'
+import { onAndroidBack } from '../../services/androidBack'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -20,11 +21,11 @@ const reviewing = computed(() => route.name === 'usage-guide')
 const page = ref(reviewing.value ? 1 : 0)
 const touchStartX = ref<number | null>(null)
 const nativeSupported = Capacitor.getPlatform() === 'android'
-const introAd = ref<InstanceType<typeof OnboardingNativeAd> | null>(null)
-const adReserved = ref(nativeSupported)
+const onboardingAd = ref<InstanceType<typeof OnboardingNativeAd> | null>(null)
+const adReserved = ref(false)
 const leaving = ref(false)
-const hasIntroAd = computed(() => nativeSupported && !reviewing.value && page.value > 0)
-const compactStory = computed(() => hasIntroAd.value && adReserved.value)
+const hasOnboardingAd = computed(() => nativeSupported && !reviewing.value)
+const compactContent = computed(() => hasOnboardingAd.value && adReserved.value)
 
 const languages = LOCALE_OPTIONS.filter(
   ({ value }) => isPublishedLocale(value) && hasAppMessages(value)
@@ -88,23 +89,30 @@ function selectLanguage(value: AppLocale) {
 async function finish() {
   if (leaving.value) return
   leaving.value = true
-  await introAd.value?.dispose()
+  await onboardingAd.value?.dispose()
   if (reviewing.value) {
     await router.replace('/settings')
     return
   }
 
   completeOnboarding()
-  await router.replace('/tarot')
+  await router.replace('/profile')
 }
 
-function goNext() {
+async function goNext() {
   if (leaving.value) return
   if (isLastSlide.value) {
     void finish()
     return
   }
-  if (page.value === 0) adReserved.value = nativeSupported
+  if (page.value === 0) {
+    leaving.value = true
+    // Both placements use a single native bridge. Finish clearing the language
+    // session before the introduction can mount and load its own view.
+    await onboardingAd.value?.dispose()
+    adReserved.value = false
+    leaving.value = false
+  }
   page.value += 1
 }
 
@@ -112,7 +120,8 @@ async function goPrevious() {
   if (leaving.value) return
   if (page.value === 1 && !reviewing.value) {
     leaving.value = true
-    await introAd.value?.dispose()
+    await onboardingAd.value?.dispose()
+    adReserved.value = false
     page.value = 0
     leaving.value = false
     return
@@ -129,6 +138,9 @@ function goToSlide(index: number) {
   page.value = index + 1
 }
 
+const removeBackHandler = onAndroidBack(goPrevious)
+onBeforeUnmount(removeBackHandler)
+
 function handleTouchStart(event: TouchEvent) {
   touchStartX.value = event.changedTouches[0]?.clientX ?? null
 }
@@ -144,7 +156,10 @@ function handleTouchEnd(event: TouchEvent) {
 </script>
 
 <template>
-  <main class="onboarding" :class="{ 'onboarding--with-ad': compactStory }">
+  <main class="onboarding" :class="{
+    'onboarding--with-ad': compactContent,
+    'onboarding--language-ad': compactContent && page === 0
+  }">
     <div class="onboarding__pages" @touchstart.passive="handleTouchStart" @touchend.passive="handleTouchEnd">
     <Transition name="page" mode="out-in">
       <section v-if="page === 0" key="language" class="language-screen">
@@ -156,6 +171,7 @@ function handleTouchEnd(event: TouchEvent) {
           <button
             type="button"
             class="language-screen__continue"
+            :disabled="leaving"
             :aria-label="t('common.explore')"
             @click="goNext"
           >
@@ -231,8 +247,9 @@ function handleTouchEnd(event: TouchEvent) {
     </Transition>
     </div>
     <OnboardingNativeAd
-      v-if="hasIntroAd"
-      ref="introAd"
+      v-if="hasOnboardingAd"
+      :key="page === 0 ? 'language-ad' : 'introduction-ad'"
+      ref="onboardingAd"
       @reserved-change="adReserved = $event"
     />
   </main>
@@ -294,6 +311,44 @@ function handleTouchEnd(event: TouchEvent) {
 
 .onboarding--with-ad .story-screen__controls {
   margin-top: 10px;
+}
+
+.onboarding--language-ad .language-screen {
+  padding: 4px 18px 0;
+}
+
+.onboarding--language-ad .language-screen__header {
+  gap: 12px;
+  padding-bottom: 10px;
+}
+
+.onboarding--language-ad .language-screen__header h1 {
+  font-size: clamp(24px, 7vw, 30px);
+}
+
+.onboarding--language-ad .language-screen__header p:last-child {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+.onboarding--language-ad .language-list {
+  flex: 1;
+  padding-bottom: 4px;
+}
+
+.onboarding--language-ad .language-list label {
+  min-height: 48px;
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  grid-template-columns: 34px minmax(0, 1fr) 24px;
+  gap: 10px;
+  border-radius: 14px;
+}
+
+.onboarding--language-ad .language-list__flag {
+  width: 32px;
+  height: 32px;
+  font-size: 23px;
 }
 
 button,

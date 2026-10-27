@@ -49,6 +49,102 @@ afterEach(() => {
 })
 
 describe('loading ad waterfall', () => {
+  it('loads without a slot and reserves space only after inventory succeeds', async () => {
+    const loaded = deferred<void>()
+    mocks.native.load.mockReturnValueOnce(loaded.promise)
+    const prepare = vi.fn(async () => bounds)
+    const ads = await import('./loadingAdvertising')
+    const flow = ads.startLoadingAdvertising(prepare)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(ads.loadingAdReserved.value).toBe(false)
+    loaded.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepare).toHaveBeenCalledWith(expect.any(AbortSignal))
+    expect(ads.loadingAdReserved.value).toBe(true)
+    expect(mocks.native.show).toHaveBeenCalledWith(bounds)
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
+    await flow
+    expect(ads.loadingAdReserved.value).toBe(false)
+  })
+
+  it('does not start a waterfall when content is already ready', async () => {
+    const ads = await import('./loadingAdvertising')
+    ads.finishLoadingAdvertisingForContent()
+    await ads.startLoadingAdvertising(vi.fn(async () => null))
+    expect(ads.loadingAdFinished.value).toBe(true)
+    expect(mocks.initialize).not.toHaveBeenCalled()
+  })
+
+  it('lets ready content interrupt a pending ad, but waits for native cleanup before entering the app', async () => {
+    const loaded = deferred<void>()
+    const cleared = deferred<void>()
+    mocks.native.load.mockReturnValueOnce(loaded.promise)
+    mocks.native.destroy.mockReturnValueOnce(cleared.promise)
+    const prepare = vi.fn(async () => bounds)
+    const ads = await import('./loadingAdvertising')
+    const flow = ads.startLoadingAdvertising(prepare)
+    await vi.advanceTimersByTimeAsync(0)
+    ads.finishLoadingAdvertisingForContent()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ads.loadingAdFinished.value).toBe(false)
+    expect(ads.loadingAdReserved.value).toBe(false)
+    cleared.resolve()
+    await flow
+    loaded.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ads.loadingAdFinished.value).toBe(true)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(mocks.native.show).not.toHaveBeenCalled()
+    expect(mocks.native.load).toHaveBeenCalledTimes(1)
+  })
+
+  it('prioritizes ready content while measuring a loaded ad and ignores late layout', async () => {
+    const layout = deferred<typeof bounds | null>()
+    const ads = await import('./loadingAdvertising')
+    const flow = ads.startLoadingAdvertising(() => layout.promise)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ads.loadingAdReserved.value).toBe(true)
+    ads.finishLoadingAdvertisingForContent()
+    await flow
+    layout.resolve(bounds)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ads.loadingAdReserved.value).toBe(false)
+    expect(mocks.native.show).not.toHaveBeenCalled()
+    expect(mocks.native.load).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reserves space when all requests return no fill', async () => {
+    mocks.native.load.mockRejectedValue(new Error('No fill'))
+    const prepare = vi.fn(async () => bounds)
+    const ads = await import('./loadingAdvertising')
+    await ads.startLoadingAdvertising(prepare)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(ads.loadingAdReserved.value).toBe(false)
+    expect(mocks.native.load).toHaveBeenCalledTimes(3)
+  })
+
+  it('skips loaded inventory that cannot fit instead of loading more ads', async () => {
+    const ads = await import('./loadingAdvertising')
+    await ads.startLoadingAdvertising(async () => null)
+    expect(mocks.native.show).not.toHaveBeenCalled()
+    expect(mocks.native.load).toHaveBeenCalledTimes(1)
+    expect(ads.loadingAdReserved.value).toBe(false)
+    expect(ads.loadingAdFinished.value).toBe(true)
+  })
+
+  it('keeps the existing display hold when content becomes ready after the first frame', async () => {
+    const ads = await import('./loadingAdvertising')
+    const flow = ads.startLoadingAdvertising(bounds)
+    await vi.advanceTimersByTimeAsync(0)
+    ads.finishLoadingAdvertisingForContent()
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs - 1)
+    expect(ads.loadingAdFinished.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await flow
+    expect(ads.loadingAdFinished.value).toBe(true)
+  })
+
   it('stops on the first success and clears the ad before allowing Home', async () => {
     const ads = await import('./loadingAdvertising')
     const flow = ads.startLoadingAdvertising(bounds)
@@ -121,15 +217,15 @@ describe('loading ad waterfall', () => {
     const ads = await import('./loadingAdvertising')
     const flow = ads.startLoadingAdvertising(bounds)
     await vi.advanceTimersByTimeAsync(loadingAdsConfig.showTimeoutMs)
-    expect(mocks.native.load).toHaveBeenCalledTimes(2)
-    expect(mocks.native.destroy).toHaveBeenCalledTimes(1)
-    expect(ads.loadingAdVisible.value).toBe(true)
-    drawn.resolve()
-    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs - 1)
-    expect(ads.loadingAdFinished.value).toBe(false)
-    await vi.advanceTimersByTimeAsync(1)
     await flow
-    expect(mocks.native.load).toHaveBeenCalledTimes(2)
+    expect(mocks.native.load).toHaveBeenCalledTimes(1)
+    expect(mocks.native.destroy).toHaveBeenCalledTimes(1)
+    expect(ads.loadingAdVisible.value).toBe(false)
+    expect(ads.loadingAdReserved.value).toBe(false)
+    drawn.resolve()
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
+    expect(ads.loadingAdFinished.value).toBe(true)
+    expect(ads.loadingAdVisible.value).toBe(false)
   })
 
   it('uses the corrected MAX MREC only after both native units miss', async () => {
@@ -193,7 +289,7 @@ describe('loading ad waterfall', () => {
     expect(mocks.native.load).toHaveBeenCalledTimes(1)
   })
 
-  it('uses only sample native inventory in QA and hides a displayed ad in the background', async () => {
+  it('uses only sample native inventory in QA and ends the display hold in the background', async () => {
     mocks.qa = true
     const ads = await import('./loadingAdvertising')
     const flow = ads.startLoadingAdvertising(bounds)
@@ -203,8 +299,9 @@ describe('loading ad waterfall', () => {
     })
     ads.setLoadingAdVisible(false)
     expect(mocks.native.setVisible).toHaveBeenCalledWith({ visible: false })
-    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
     await flow
+    expect(ads.loadingAdFinished.value).toBe(true)
+    expect(ads.loadingAdReserved.value).toBe(false)
   })
 
   it('does not request native ads or hold startup on the web', async () => {

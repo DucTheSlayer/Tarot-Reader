@@ -22,6 +22,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TarotAdMobUiProxyPlugin.class);
         registerPlugin(TarotLoadingAdPlugin.class);
         registerPlugin(TarotStartupInterstitialPlugin.class);
+        registerPlugin(TarotFullscreenInterstitialPlugin.class);
+        registerPlugin(TarotFullscreenNativePlugin.class);
+        registerPlugin(TarotReadingNativePlugin.class);
         // Initial plugins are appended after auto-loaded SDK classes in load().
         // Register the safe ALFAdMob replacement last so production SDK calls
         // cannot overwrite or bypass it when Capacitor builds the bridge.

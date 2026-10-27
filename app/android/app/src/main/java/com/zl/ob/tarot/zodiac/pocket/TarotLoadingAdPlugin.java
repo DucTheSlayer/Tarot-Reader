@@ -56,6 +56,8 @@ public class TarotLoadingAdPlugin extends Plugin {
     private boolean wantsVisible;
     private boolean resumed = true;
     private boolean framedNative;
+    private boolean compactNative;
+    private String fullscreenTemplate = "";
     private String activeAdUnitId = "";
 
     private int dp(float value) {
@@ -83,10 +85,14 @@ public class TarotLoadingAdPlugin extends Plugin {
     public void load(PluginCall call) {
         onUi(call, () -> {
             clear();
-            framedNative = "onboarding".equals(call.getString("theme", ""));
             String id = call.getString("adUnitId", "").trim();
             String provider = call.getString("provider", "");
-            if (id.isEmpty() || (!provider.equals("admob") && !provider.equals("appLovin"))) {
+            String theme = call.getString("theme", "");
+            fullscreenTemplate = theme.equals("fullscreen-video") ? "video" : theme.equals("fullscreen-image") ? "image" : "";
+            boolean profileTheme = "profile".equals(call.getString("theme", ""));
+            compactNative = profileTheme && provider.equals("admob");
+            framedNative = profileTheme || "onboarding".equals(call.getString("theme", ""));
+            if (id.isEmpty() || (!provider.equals("admob") && !provider.equals("appLovin")) || (!fullscreenTemplate.isEmpty() && !provider.equals("admob"))) {
                 call.reject("A loading ad unit and supported provider are required.");
                 return;
             }
@@ -200,6 +206,7 @@ public class TarotLoadingAdPlugin extends Plugin {
     }
 
     private NativeAdView createNativeView(NativeAd ad) {
+        if (!fullscreenTemplate.isEmpty()) return FullscreenNativeAdLayout.create(getActivity(), ad, fullscreenTemplate.equals("video"));
         NativeAdView view = new NativeAdView(getActivity());
         if (framedNative) {
             GradientDrawable background = new GradientDrawable();
@@ -220,16 +227,30 @@ public class TarotLoadingAdPlugin extends Plugin {
         if (framedNative) attribution.setTextColor(Color.rgb(207, 186, 245));
         layout.addView(attribution, new LinearLayout.LayoutParams(dp(44), dp(18)));
 
+        // Keep video media at least 120 × 120 dp while placing copy beside it.
+        // Loading/introduction retain their existing full-width media template.
+        LinearLayout compactRow = new LinearLayout(getActivity());
+        if (compactNative) {
+            compactRow.setGravity(Gravity.CENTER_VERTICAL);
+            layout.addView(compactRow, new LinearLayout.LayoutParams(-1, dp(124)));
+        }
+
         MediaView media = new MediaView(getActivity());
         if (framedNative) media.setBackgroundColor(Color.rgb(25, 19, 42));
         media.setImageScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        layout.addView(media, new LinearLayout.LayoutParams(-1, dp(124)));
+        if (compactNative) compactRow.addView(media, new LinearLayout.LayoutParams(dp(124), dp(124)));
+        else layout.addView(media, new LinearLayout.LayoutParams(-1, dp(124)));
         view.setMediaView(media);
         if (ad.getMediaContent() != null) media.setMediaContent(ad.getMediaContent());
 
         LinearLayout summary = new LinearLayout(getActivity());
         summary.setGravity(Gravity.CENTER_VERTICAL);
-        layout.addView(summary, new LinearLayout.LayoutParams(-1, dp(56)));
+        if (compactNative) {
+            summary.setOrientation(LinearLayout.VERTICAL);
+            summary.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            summary.setPadding(dp(8), 0, 0, 0);
+            compactRow.addView(summary, new LinearLayout.LayoutParams(0, -1, 1));
+        } else layout.addView(summary, new LinearLayout.LayoutParams(-1, dp(56)));
         ImageView icon = new ImageView(getActivity());
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         if (ad.getIcon() != null) icon.setImageDrawable(ad.getIcon().getDrawable());
@@ -241,8 +262,11 @@ public class TarotLoadingAdPlugin extends Plugin {
 
         LinearLayout copy = new LinearLayout(getActivity());
         copy.setOrientation(LinearLayout.VERTICAL);
-        summary.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        summary.addView(copy, compactNative
+            ? new LinearLayout.LayoutParams(-1, -2)
+            : new LinearLayout.LayoutParams(0, -2, 1));
         TextView headline = text(ad.getHeadline(), 14);
+        if (compactNative) headline.setMaxLines(2);
         copy.addView(headline);
         view.setHeadlineView(headline);
         TextView body = text(ad.getBody(), 11);
@@ -259,8 +283,8 @@ public class TarotLoadingAdPlugin extends Plugin {
         cta.setAllCaps(false);
         cta.setTextSize(14);
         if (framedNative) {
-            cta.setTextColor(Color.WHITE);
-            cta.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(115, 70, 205)));
+            cta.setTextColor(compactNative ? Color.rgb(40, 29, 22) : Color.WHITE);
+            cta.setBackgroundTintList(ColorStateList.valueOf(compactNative ? Color.rgb(218, 187, 109) : Color.rgb(115, 70, 205)));
         }
         if (ad.getCallToAction() == null) cta.setVisibility(View.INVISIBLE);
         layout.addView(cta, new LinearLayout.LayoutParams(-1, dp(44)));
@@ -294,6 +318,15 @@ public class TarotLoadingAdPlugin extends Plugin {
             showListener = () -> {
                 if (request != generation || !resumed || !shownContainer.isShown() ||
                         shownContainer.getWidth() == 0 || shownContainer.getHeight() == 0) return true;
+                if (!fullscreenTemplate.isEmpty() && !FullscreenNativeAdLayout.fits(nativeView, nativeAd)) {
+                    removeShowListener();
+                    wantsVisible = false;
+                    shownContainer.setVisibility(View.GONE);
+                    PluginCall failed = pendingShow;
+                    pendingShow = null;
+                    if (failed != null) failed.reject("Fullscreen native assets do not fit the visible area.", "AD_BOUNDS_UNAVAILABLE");
+                    return true;
+                }
                 removeShowListener();
                 afterDraw = () -> {
                     afterDraw = null;
@@ -322,9 +355,11 @@ public class TarotLoadingAdPlugin extends Plugin {
         container = new FrameLayout(getActivity());
         container.setTag("tarot-loading-ad");
         container.setVisibility(View.GONE);
-        container.addView(child, new FrameLayout.LayoutParams(dp(300), dp(250)));
+        int slotHeight = fullscreenTemplate.isEmpty() ? dp(compactNative ? 200 : 250) : ViewGroup.LayoutParams.MATCH_PARENT;
+        int slotWidth = fullscreenTemplate.isEmpty() ? dp(300) : ViewGroup.LayoutParams.MATCH_PARENT;
+        container.addView(child, new FrameLayout.LayoutParams(slotWidth, slotHeight));
         ViewGroup content = getActivity().findViewById(android.R.id.content);
-        content.addView(container, new FrameLayout.LayoutParams(dp(300), dp(250)));
+        content.addView(container, new FrameLayout.LayoutParams(slotWidth, slotHeight));
     }
 
     private void applyBounds(PluginCall call) {
@@ -340,10 +375,13 @@ public class TarotLoadingAdPlugin extends Plugin {
         double scale = (web.getWidth() - web.getPaddingLeft() - web.getPaddingRight()) / viewportWidth;
         double width = call.getDouble("width", 0.0) * scale;
         double height = call.getDouble("height", 0.0) * scale;
-        int slotWidth = dp(300), slotHeight = dp(250);
+        boolean fullscreen = !fullscreenTemplate.isEmpty();
+        int slotWidth = fullscreen ? (int) Math.round(width) : dp(300);
+        int slotHeight = fullscreen ? (int) Math.round(height) : dp(compactNative ? 200 : 250);
         int left = (int) Math.round(x * scale + (width - slotWidth) / 2);
         int top = (int) Math.round(y * scale);
         if (!Double.isFinite(width) || !Double.isFinite(height) || width + 1 < slotWidth || height + 1 < slotHeight ||
+                (fullscreen && (slotWidth < dp(256) || slotHeight < dp(320))) ||
                 left < 0 || top < 0 || left + slotWidth > web.getWidth() ||
                 top + slotHeight > web.getHeight() - web.getPaddingTop() - web.getPaddingBottom()) {
             throw new IllegalArgumentException("Loading ad does not fit the visible slot: css=" +
@@ -366,8 +404,16 @@ public class TarotLoadingAdPlugin extends Plugin {
     @PluginMethod
     public void updateBounds(PluginCall call) {
         onUi(call, () -> {
-            applyBounds(call);
-            call.resolve();
+            try {
+                applyBounds(call);
+                call.resolve();
+            } catch (IllegalArgumentException error) {
+                // WebView/IME resize events can arrive one frame apart. Hide
+                // the retained ad until JS sends bounds that fit the new view.
+                wantsVisible = false;
+                if (container != null) container.setVisibility(View.GONE);
+                call.reject(error.getMessage(), "AD_BOUNDS_UNAVAILABLE");
+            }
         });
     }
 

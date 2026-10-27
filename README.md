@@ -23,6 +23,7 @@ MVP web và Android đã chạy được trên thiết bị thật. Cấu hình 
 - Trang Cài đặt → Advertising QA chỉ xuất hiện trong build QA để demo riêng từng định dạng bằng quảng cáo test; lỗi tải quảng cáo không chặn luồng sử dụng app.
 - Launcher icon tím–vàng tạm thời và icon video/play đánh dấu rõ hành động xem quảng cáo.
 - `@alf/app-sdk` của công ty được dùng nguyên trạng. Phần tương thích UI thread của Android nằm trong plugin proxy do app sở hữu, không sửa source SDK trong `node_modules`.
+- Nút Back Android dùng plugin `@capacitor/app` do app khai báo trực tiếp: màn chức năng quay lại lịch sử điều hướng (hoặc màn cha nếu mở trực tiếp), các tab Zodiac/Settings về Tarot, trang Tarot chính đưa app xuống nền. Trong onboarding/hướng dẫn, Back lùi một bước và dọn native ads khi đổi màn. Không sửa SDK công ty để xử lý Back.
 - Giao diện mobile-first, hỗ trợ keyboard focus và `prefers-reduced-motion`.
 - Unit test, kiểm tra database và CI cho nhánh `master`.
 
@@ -115,6 +116,8 @@ npx cap open android
 
 Trong Android Studio, chọn emulator hoặc điện thoại đã bật USB debugging rồi nhấn **Run**. File `local.properties` là cấu hình riêng của máy và không được commit.
 
+Sau mỗi lần sửa giao diện hoặc luồng trong `app/src`, chạy `npm run android:sync` ở thư mục `app` trước khi nhấn **Run**. Android Studio chỉ đóng gói bundle đã đồng bộ trong Android, không tự build lại Vue; thiếu bước này sẽ tiếp tục thấy giao diện cũ trên điện thoại.
+
 Để tạo APK mentor demo sau khi sync, chạy task `:app:assembleDebug` trong thư mục `app/android` bằng JDK 21 (có thể dùng runtime `jbr` đi kèm Android Studio):
 
 ```powershell
@@ -130,6 +133,10 @@ Nếu Android Studio báo Activity không tồn tại sau khi đổi package, ch
 APK gửi sếp đặt trong `Ban-gui-sep/`, thống nhất tên `Tarot-Zodiac-Pocket-Zone_YYYY-MM-DD_<loại-bản>.apk`, với ngày theo múi giờ Việt Nam. Dùng `qa` cho bản quảng cáo thử nghiệm và `production-review` cho bản cấu hình production ký bằng khóa thử nghiệm để cài kiểm tra. Nếu có nhiều bản cùng loại trong một ngày, thêm `_02`, `_03` trước `.apk`, không ghi đè bản đã gửi. Ví dụ: `Tarot-Zodiac-Pocket-Zone_2026-10-16_production-review.apk`.
 
 ## Chế độ quảng cáo
+
+- Cập nhật phục hồi ads ngày 22/10/2026: interstitial chỉ được đánh dấu tải sẵn sau khi native xác nhận ready; cache mất hiệu lực sẽ tải bù. Lỗi tải tự retry theo 30/60/120 giây, không phụ thuộc rewarded; cooldown hiện inter vẫn là 60 giây. Lượt tải inter treo có ngân sách 90 giây, ad hoàn tất muộn được tái sử dụng ở lượt retry.
+- Banner giới hạn mỗi lượt tải 20 giây trước khi dọn/fallback. App kiểm tra native view mỗi 15 giây và khôi phục view ẩn/mất; lắng nghe `appStateChange` để hiện lại khi về foreground. Kiểm tra view không tự refresh creative hay bỏ qua backoff no-fill. Các lỗi không có inventory/DNS vẫn có thể khiến quảng cáo chưa xuất hiện.
+- Xác minh lượt sửa phục hồi ads: 173 unit test đạt; production web build, APK debug và test APK build đạt. Test native `BannerStateRegressionTest` phân biệt view ẩn với view đã bị tháo mà không gọi `loadAd`; chưa chạy trên thiết bị trong lượt này do ADB ngắt kết nối. Log trước khi sửa có AdMob no-fill và MAX không phân giải được `ms.applvn.com`; chưa xác định nguyên nhân DNS từ phía mạng hay dịch vụ.
 
 - `npm run dev` và `npm run build:qa` bật trang Advertising QA và dùng ad unit test của Google. Sau `build:qa`, chạy lại `npx cap sync android` trước khi build APK QA.
 - `npm run build` tạo bundle production, ẩn Advertising QA và dùng các ad unit trong `app/config.ts`.
@@ -235,6 +242,8 @@ Chạy lại `npm run db:build`, ba lệnh `db:validate:*`, sau đó `npm run bu
 
 ## Tài liệu
 
+- [Giao diện và controller quảng cáo toàn màn hình dùng chung](design-note/fullscreen-ads.md)
+- [Luồng hồ sơ cá nhân và native ad từng bước](design-note/profile.md)
 - [Tổng quan sản phẩm](design-note/overview.md)
 - [Kế hoạch triển khai](design-note/plan.md)
 - [Đặc tả màn hình](design-note/screen.md)

@@ -43,7 +43,7 @@ dependencies {
     implementation 'com.applovin:applovin-sdk:13.6.3'
     // MREC_Meta is requested through AdMob mediation, so it needs Google's
     // Meta adapter in addition to the MAX Meta adapter shipped by ALF.
-    implementation 'com.google.ads.mediation:facebook:6.22.0.0'
+    implementation 'com.google.ads.mediation:facebook:6.22.0.1'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

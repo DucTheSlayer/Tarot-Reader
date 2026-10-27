@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { NativeAdData } from '@alf/app-sdk'
 import MysticalBackground from '../../components/common/MysticalBackground.vue'
@@ -12,7 +12,7 @@ import {
   hideBannerAd,
   initializeAdvertising,
   loadQaNativeAd,
-  reportQaNativeClick,
+  updateQaNativeAdRect,
   showQaAppOpen,
   showQaBanner,
   showQaInterstitial,
@@ -31,6 +31,9 @@ const states = reactive<Record<QaAction, QaState>>({
   native: 'idle'
 })
 const nativeAd = ref<NativeAdData | null>(null)
+const nativeSlot = ref<HTMLElement | null>(null)
+let nativeSlotObserver: ResizeObserver | undefined
+let disposed = false
 const webBannerPreview = ref(false)
 const isAndroid = computed(() => adPlatform === 'android')
 
@@ -54,6 +57,9 @@ async function testBanner(): Promise<void> {
     states.banner = 'preview'
     return
   }
+  await cleanupQaAds()
+  nativeAd.value = null
+  states.native = 'hidden'
   await run('banner', showQaBanner)
 }
 
@@ -74,19 +80,41 @@ async function testRewarded(): Promise<void> {
 async function testNative(): Promise<void> {
   states.native = 'loading'
   try {
-    nativeAd.value = await loadQaNativeAd()
+    if (isAndroid.value) await hideBannerAd()
+    await nextTick()
+    if (disposed) return
+    const bounds = nativeSlot.value?.getBoundingClientRect()
+    nativeAd.value = await loadQaNativeAd(bounds && {
+      x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height
+    })
+    if (disposed) return
     states.native = nativeAd.value ? (isAndroid.value ? 'shown' : 'preview') : 'failed'
+    updateNativeBounds()
   } catch (error) {
     console.warn('Native advertising QA action failed.', error)
     states.native = 'failed'
   }
 }
 
+function updateNativeBounds(): void {
+  if (disposed || states.native !== 'shown') return
+  const bounds = nativeSlot.value?.getBoundingClientRect()
+  if (bounds) void updateQaNativeAdRect({
+    x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height
+  }).catch((error) => console.warn('Native QA bounds update failed.', error))
+}
+
 onMounted(async () => {
+  nativeSlotObserver = new ResizeObserver(updateNativeBounds)
+  if (nativeSlot.value) nativeSlotObserver.observe(nativeSlot.value)
+  window.addEventListener('resize', updateNativeBounds)
   await initializeAdvertising()
 })
 
 onUnmounted(() => {
+  disposed = true
+  nativeSlotObserver?.disconnect()
+  window.removeEventListener('resize', updateNativeBounds)
   void hideBannerAd()
   void cleanupQaAds()
 })
@@ -196,7 +224,7 @@ onUnmounted(() => {
             {{ t('adsQa.load') }}
           </button>
 
-          <div v-if="nativeAd" class="native-preview">
+          <div v-if="nativeAd && !isAndroid" class="native-preview">
             <div class="native-preview__icon" aria-hidden="true">
               <img v-if="nativeAd.iconUrl" :src="nativeAd.iconUrl" alt="" />
               <span v-else>✦</span>
@@ -207,7 +235,7 @@ onUnmounted(() => {
               <p>{{ nativeAd.body }}</p>
               <small v-if="nativeAd.advertiser">{{ nativeAd.advertiser }}</small>
             </div>
-            <button type="button" class="native-preview__cta" @click="reportQaNativeClick">
+            <button type="button" class="native-preview__cta" disabled>
               {{ nativeAd.callToAction || t('adsQa.open') }}
             </button>
           </div>
@@ -219,10 +247,23 @@ onUnmounted(() => {
         <strong>{{ t('adsQa.webBanner') }}</strong>
       </div>
     </div>
+    <div
+      v-if="isAndroid"
+      v-show="states.native === 'loading' || states.native === 'shown'"
+      ref="nativeSlot"
+      class="native-qa-slot"
+    />
   </main>
 </template>
 
 <style scoped>
+.native-qa-slot {
+  width: 300px;
+  height: 250px;
+  flex: 0 0 250px;
+  align-self: center;
+}
+
 .ad-test-screen {
   position: relative;
   display: flex;

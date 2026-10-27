@@ -78,5 +78,36 @@
   "database": {
     "errorTitle": "Không thể mở thư viện", "retry": "Thử lại",
     "loadingTitle": "Đang mở thư viện", "loadingDescription": "Đang chuẩn bị 78 lá Tarot và 12 cung hoàng đạo…"
+  },
+  "adDisplay": { "advertisement": "Quảng cáo", "close": "Đóng quảng cáo" },
+  "readingAds": {"read":"Đọc lá bài","detail":"Chi tiết lá bài","detailWithAd":"Xem quảng cáo để mở chi tiết","preparing":"Đang chuẩn bị quảng cáo…","closeDetail":"Đóng chi tiết","chooseCard":"Chọn lá bài để đọc","cardNumber":"Lá {number}","flipCard":"Lật lá bài {number}","flipFirst":"Lật lá bài trước khi đọc"},
+  "profile": {
+    "title": "Hồ sơ của bạn",
+    "settingUpTitle": "Đang thiết lập hồ sơ",
+    "settingUpBody": "Chỉ một chút nữa, bạn sẽ sẵn sàng khám phá.",
+    "nameTitle": "Bạn tên là gì?",
+    "nameBody": "Chọn tên bạn muốn sử dụng trong không gian này.",
+    "nameLabel": "Tên",
+    "namePlaceholder": "Nhập tên của bạn",
+    "birthDateTitle": "Bạn sinh ngày nào?",
+    "birthDateBody": "Thêm ngày sinh vào hồ sơ. Bạn có thể thay đổi sau.",
+    "birthDateLabel": "Ngày sinh",
+    "birthTimeTitle": "Bạn sinh lúc mấy giờ?",
+    "birthTimeBody": "Điền giờ sinh nếu bạn biết. Bạn có thể bỏ qua bước này.",
+    "birthTimeLabel": "Giờ sinh",
+    "genderTitle": "Giới tính của bạn là gì?",
+    "genderBody": "Chọn thông tin phù hợp với bạn hoặc bỏ qua bước này.",
+    "genderLabel": "Giới tính",
+    "female": "Nữ",
+    "male": "Nam",
+    "other": "Khác",
+    "undisclosed": "Không muốn chia sẻ",
+    "next": "Tiếp theo",
+    "save": "Lưu hồ sơ",
+    "skip": "Để sau, bỏ qua",
+    "unknownTime": "Tôi không biết, bỏ qua",
+    "localOnly": "Hồ sơ chỉ được lưu trên thiết bị này.",
+    "invalidDate": "Chọn ngày hợp lệ từ năm 1900 đến hôm nay.",
+    "invalidTime": "Vui lòng chọn giờ hợp lệ."
   }
 }

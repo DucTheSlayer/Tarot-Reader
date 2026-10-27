@@ -16,13 +16,13 @@ export interface NativeAdLoadInfo {
 }
 
 interface NativeAdViewPlugin {
-  load(options: { provider: 'admob' | 'appLovin'; adUnitId: string; theme?: 'onboarding'; timeoutMs?: number }): Promise<NativeAdLoadInfo>
+  load(options: { provider: 'admob' | 'appLovin'; adUnitId: string; theme?: 'onboarding' | 'profile'; timeoutMs?: number }): Promise<NativeAdLoadInfo>
   show(options: NativeAdBounds): Promise<void>
   updateBounds(options: NativeAdBounds): Promise<void>
   setVisible(options: { visible: boolean }): Promise<void>
   destroy(): Promise<void>
 }
 
-// Register the single native slot once. Loading disposes it before onboarding
-// creates its own session, so both screens use the same SDK view contract.
+// Register the single native slot once. Loading, language and introduction
+// dispose their sessions before the next placement uses the shared bridge.
 export const NativeAdBridge = registerPlugin<NativeAdViewPlugin>('TarotLoadingAd')

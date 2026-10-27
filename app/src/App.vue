@@ -6,7 +6,12 @@ import { useCardStore } from './stores/cardStore'
 import { useZodiacStore } from './stores/zodiacStore'
 import AdBannerHost from './components/ads/AdBannerHost.vue'
 import LoadingAdHost from './components/ads/LoadingAdHost.vue'
-import { loadingAdFinished } from './services/loadingAdvertising'
+import CardDetailAdHost from './components/ads/CardDetailAdHost.vue'
+import {
+  finishLoadingAdvertisingForContent,
+  loadingAdFinished,
+  loadingAdReserved
+} from './services/loadingAdvertising'
 import {
   showStartupInterstitialAfterLoading,
   startupInterstitialFinished
@@ -20,11 +25,12 @@ const route = useRoute()
 const isHome = computed(() => route.name === 'tarot-home' || route.name === 'zodiac-home')
 const requiresCards = computed(() => isHome.value || route.meta.requiresCards === true)
 const requiresZodiac = computed(() => isHome.value || route.meta.requiresZodiac === true)
-const contentReady = computed(() =>
-  loadingAdFinished.value &&
+const dataReady = computed(() =>
+  route.matched.length > 0 &&
   (!requiresCards.value || cardStore.status.value === 'ready') &&
   (!requiresZodiac.value || zodiacStore.status.value === 'ready')
 )
+const contentReady = computed(() => dataReady.value && loadingAdFinished.value)
 const isReady = computed(() => contentReady.value && startupInterstitialFinished.value)
 const hasError = computed(() =>
   (requiresCards.value && cardStore.status.value === 'error') ||
@@ -35,6 +41,10 @@ const errorMessage = computed(
     ? cardStore.errorMessage.value
     : zodiacStore.errorMessage.value
 )
+
+watch([dataReady, hasError], ([ready, error]) => {
+  if (error || ready) finishLoadingAdvertisingForContent()
+}, { immediate: true, flush: 'sync' })
 
 watch([contentReady, hasError], ([ready, error]) => {
   if (ready && !error) void showStartupInterstitialAfterLoading()
@@ -79,7 +89,7 @@ function retryDatabase() {
     <AdBannerHost />
   </div>
 
-  <main v-else class="database-state" :class="{ 'database-state--with-ad': !loadingAdFinished && !hasError }">
+  <main v-else class="database-state" :class="{ 'database-state--with-ad': loadingAdReserved && !hasError }">
     <div class="database-state__stars" aria-hidden="true" />
     <div class="database-state__zodiac" aria-hidden="true" />
     <div class="database-state__panel" role="status" aria-live="polite">
@@ -96,7 +106,7 @@ function retryDatabase() {
           <img class="database-state__icon" src="/assets/branding/app-icon.png" alt="" />
           <h1>Tarot Zodiac Pocket Zone</h1>
         </div>
-        <LoadingAdHost v-if="!loadingAdFinished" />
+        <LoadingAdHost v-if="!loadingAdFinished && route.matched.length > 0" />
         <div class="database-state__loader">
           <p class="database-state__loading-label">
             {{ t('database.loadingTitle') }} ({{ loadingProgress }}%)…
@@ -115,6 +125,7 @@ function retryDatabase() {
       </template>
     </div>
   </main>
+  <CardDetailAdHost />
 </template>
 
 <style scoped>

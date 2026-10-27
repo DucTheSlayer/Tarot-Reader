@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ui } from '../../i18n/reading'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getCardOfTheDay, toDateKey } from '../../data/cardOfTheDay'
 import {
   buildDailyFortune,
@@ -18,6 +18,9 @@ import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
 import AdIcon from '../../components/ads/AdIcon.vue'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import { openCardDetails } from '../../services/cardDetails'
 
 const today = new Date()
 const dateKey = toDateKey(today)
@@ -41,6 +44,10 @@ function hasRevealedToday(): boolean {
 
 const restoredReveal = hasRevealedToday()
 const revealed = ref(restoredReveal)
+const flipping = ref(false)
+let flipTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => clearTimeout(flipTimer))
+const clarityAllRead = ref(false)
 const restoredClarificationSpreads = restoreClarificationSpreads()
 const clarificationSpreads = ref<TarotCard[][]>(restoredClarificationSpreads)
 const activeClarificationIndex = ref(Math.max(0, restoredClarificationSpreads.length - 1))
@@ -141,6 +148,7 @@ function grantClarificationSpread(): void {
   if (drawnCards.length < 3) return
 
   clarificationSpreads.value = [...clarificationSpreads.value, drawnCards]
+  clarityAllRead.value = false
   activeClarificationIndex.value = clarificationSpreads.value.length - 1
   saveClarificationSpreads(clarificationSpreads.value)
 }
@@ -168,6 +176,7 @@ async function unlockClarificationSpread(): Promise<void> {
 function showClarificationSpread(index: number): void {
   if (index < 0 || index >= clarificationSpreads.value.length) return
   activeClarificationIndex.value = index
+  clarityAllRead.value = false
 }
 
 function clarificationMessage(clarificationCard: TarotCard, index: number): string {
@@ -203,6 +212,8 @@ function revealCard() {
   if (revealed.value) return
 
   revealed.value = true
+  flipping.value = true
+  flipTimer = setTimeout(() => { flipping.value = false }, 700)
 
   try {
     window.localStorage.setItem(revealedStorageKey, dateKey)
@@ -256,9 +267,8 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
               'daily__card--revealed': revealed,
               'daily__card--restored': restoredReveal
             }"
-            :disabled="revealed"
             :aria-label="revealed ? card.name : ui('Reveal today’s card')"
-            @click="revealCard"
+            @click="revealed ? openCardDetails(card) : revealCard()"
           >
             <span class="daily__card-inner">
               <span class="daily__face daily__face--back">
@@ -279,8 +289,9 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
             </div>
           </div>
 
-          <div v-else key="result" class="daily__result" aria-live="polite">
-            <h2 class="daily__name">{{ card.name }}</h2>
+          <div v-else-if="!flipping" key="result" class="daily__result" aria-live="polite">
+            <CardReadingPanel :cards="[card]">
+            <template #default>
 
             <section class="daily__section daily__section--meaning">
               <h3>{{ ui("Deeper meaning") }}</h3>
@@ -292,14 +303,14 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                 <span>{{ ui("Energy") }}</span>
                 <p>{{ card.yesNoMeaning }}</p>
               </div>
-              <router-link
+              <button type="button"
                 class="daily__detail-link"
-                :to="{ path: `/tarot/library/${card.id}`, query: { from: '/tarot/daily' } }"
+                @click="openCardDetails(card)"
               >
                 <span aria-hidden="true">✦</span>
                 {{ ui("Card detail") }}
                 <span aria-hidden="true">→</span>
-              </router-link>
+              </button>
             </section>
 
             <section class="daily__fortune" :aria-label='ui("Today’s fortune")'>
@@ -370,27 +381,10 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                     {{ ui('Reading {number}', { number: index + 1 }) }}
                   </button>
                 </div>
-                <div class="daily__clarity-cards">
-                  <article
-                    v-for="(clarificationCard, index) in clarificationCards"
-                    :key="clarificationCard.id"
-                    class="daily__clarity-card"
-                  >
-                    <span>{{ index + 1 }} · {{ ui(clarificationRoles[index]) }}</span>
-                    <img :src="clarificationCard.image" :alt="clarificationCard.name" />
-                    <h3>{{ clarificationCard.name }}</h3>
-                  </article>
-                </div>
-                <div class="daily__clarity-reading">
-                  <article
-                    v-for="(clarificationCard, index) in clarificationCards"
-                    :key="`${clarificationCard.id}-reading`"
-                  >
-                    <h4>{{ ui(clarificationRoles[index]) }}</h4>
-                    <p>{{ clarificationMessage(clarificationCard, index) }}</p>
-                  </article>
-                </div>
-                <div class="daily__clarity-summary">
+                <CardReadingPanel :key="clarificationCards.map(card => card.id).join(',')" :cards="clarificationCards" :labels="clarificationRoles.map(label => ui(label))" flip-cards @all-read="clarityAllRead = true">
+                  <template #default="{ card: clarificationCard, index }"><p>{{ clarificationMessage(clarificationCard, index) }}</p></template>
+                </CardReadingPanel>
+                <div v-if="clarityAllRead" class="daily__clarity-summary">
                   <span>{{ ui("How the cards connect") }}</span>
                   <p>{{ clarificationSummary() }}</p>
                 </div>
@@ -433,10 +427,13 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
             </section>
 
             <p class="daily__note">{{ ui("Your card changes tomorrow.") }}</p>
+            </template>
+            </CardReadingPanel>
           </div>
         </Transition>
       </article>
     </ScreenContent>
+    <ReadingNativeAd v-if="revealed && !flipping" :paused="rewardState === 'loading'" />
   </main>
 </template>
 
@@ -652,6 +649,10 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
 }
 
 .daily__detail-link {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;

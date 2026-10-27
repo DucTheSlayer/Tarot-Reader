@@ -120,6 +120,31 @@ public class TarotAdMobUiProxyPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getBannerState(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            String adUnitId = call.getString("adUnitId", "");
+            ViewGroup content = getActivity().findViewById(android.R.id.content);
+            boolean exists = false;
+            boolean visible = false;
+            int heightPx = 0;
+            for (int i = 0; i < content.getChildCount(); i++) {
+                View view = content.getChildAt(i);
+                if (!matchesBanner(view, adUnitId)) continue;
+                exists = true;
+                visible = view.isShown() && view.getWindowVisibility() == View.VISIBLE;
+                heightPx = Math.max(view.getHeight(), view.getLayoutParams().height);
+                break;
+            }
+            float density = getContext().getResources().getDisplayMetrics().density;
+            JSObject result = new JSObject();
+            result.put("exists", exists);
+            result.put("visible", visible);
+            result.put("height", density > 0 ? Math.ceil(heightPx / density) : 0);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void getBannerHeight(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             ViewGroup content = getActivity().findViewById(android.R.id.content);
@@ -223,7 +248,12 @@ public class TarotAdMobUiProxyPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void reportNativeAdClick(PluginCall call) {
-        onUiThread(call, plugin -> plugin.reportNativeAdClick(call));
+    public void showNativeAd(PluginCall call) {
+        onUiThread(call, plugin -> plugin.showNativeAd(call));
+    }
+
+    @PluginMethod
+    public void updateNativeAdRect(PluginCall call) {
+        onUiThread(call, plugin -> plugin.updateNativeAdRect(call));
     }
 }

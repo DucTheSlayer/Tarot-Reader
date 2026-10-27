@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   cancelLoadingAdvertising,
   loadingAdVisible,
+  loadingAdReserved,
   setLoadingAdVisible,
   startLoadingAdvertising,
   updateLoadingAdBounds
@@ -23,6 +24,7 @@ function measure() {
 }
 
 function updateBounds() {
+  if (!loadingAdReserved.value) return
   const bounds = measure()
   if (bounds) updateLoadingAdBounds(bounds)
   else cancelLoadingAdvertising()
@@ -32,11 +34,15 @@ function updateVisibility() {
   setLoadingAdVisible(document.visibilityState !== 'hidden')
 }
 
-onMounted(async () => {
+async function prepareBounds(signal: AbortSignal) {
   await nextTick()
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-  const bounds = measure()
-  if (!bounds || document.visibilityState === 'hidden') {
+  if (signal.aborted || document.visibilityState === 'hidden') return null
+  return measure()
+}
+
+onMounted(() => {
+  if (document.visibilityState === 'hidden') {
     cancelLoadingAdvertising()
     return
   }
@@ -45,7 +51,7 @@ onMounted(async () => {
   window.addEventListener('resize', updateBounds)
   window.addEventListener('scroll', updateBounds, true)
   document.addEventListener('visibilitychange', updateVisibility)
-  void startLoadingAdvertising(bounds).catch(() => cancelLoadingAdvertising())
+  void startLoadingAdvertising(prepareBounds).catch(() => cancelLoadingAdvertising())
 })
 
 onBeforeUnmount(() => {
@@ -58,11 +64,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="loading-ad-host" :class="{ 'is-visible': loadingAdVisible }" />
+  <div ref="host" class="loading-ad-host" :class="{ 'is-reserved': loadingAdReserved, 'is-visible': loadingAdVisible }" />
 </template>
 
 <style scoped>
 .loading-ad-host {
+  display: none;
+}
+
+.loading-ad-host.is-reserved {
+  display: block;
   width: 300px;
   height: 250px;
   flex: 0 0 250px;

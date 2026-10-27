@@ -16,10 +16,12 @@ import {
   warmRewardedAd
 } from './services/advertising'
 import { preloadStartupInterstitial } from './services/startupInterstitial'
+import { installAndroidBack } from './services/androidBack'
 
 async function bootstrap() {
   createApp(App).use(i18n).use(router).mount('#app')
   await router.isReady()
+  await installAndroidBack(router)
 
   const startBackgroundServices = async () => {
     // Start ad SDKs and cache a hidden banner while the local database opens.

@@ -1,7 +1,9 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { hasCompletedOnboarding } from '../data/onboarding'
+import { hasCompletedProfile } from '../data/profile'
 import { config } from '../../config'
+import { getPendingProfileCompletion } from '../services/profileCompletion'
 
 const developmentRoutes: RouteRecordRaw[] = config.settings?.dev
   ? [
@@ -15,6 +17,21 @@ const developmentRoutes: RouteRecordRaw[] = config.settings?.dev
 
 // Routes theo `design-note/screen.md`
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/profile/loading',
+    name: 'profile-completion',
+    component: () => import('../views/onboarding/ProfileLoadingView.vue')
+  },
+  {
+    path: '/profile',
+    name: 'profile-setup',
+    component: () => import('../views/onboarding/ProfileView.vue')
+  },
+  {
+    path: '/settings/profile',
+    name: 'settings-profile',
+    component: () => import('../views/onboarding/ProfileView.vue')
+  },
   {
     path: '/welcome',
     name: 'welcome',
@@ -135,7 +152,10 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   if (!hasCompletedOnboarding() && to.name !== 'welcome') return { name: 'welcome', replace: true }
-  if (hasCompletedOnboarding() && to.name === 'welcome') return { name: 'tarot-home', replace: true }
+  if (hasCompletedOnboarding() && !hasCompletedProfile() && to.name !== 'profile-setup') return { name: 'profile-setup', replace: true }
+  if (hasCompletedOnboarding() && hasCompletedProfile() && (to.name === 'welcome' || to.name === 'profile-setup')) return { name: 'tarot-home', replace: true }
+  // Reloading or manually reopening this transition must not replay its ad.
+  if (to.name === 'profile-completion' && !getPendingProfileCompletion()) return { name: 'tarot-home', replace: true }
 })
 
 export default router

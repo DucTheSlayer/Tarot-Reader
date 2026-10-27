@@ -91,3 +91,29 @@ export const onboardingAdsConfig = {
   mrecTimeoutMs: 12_000,
   qaVideoAdUnitId: 'ca-app-pub-3940256099942544/1044960115'
 } as const
+
+// Full-screen placements share the renderer; each placement owns its ID order.
+export const profileCompletionAdsConfig = {
+  units: [
+    { name: 'Native_video', format: 'native', template: 'video', provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/8313347043' },
+    { name: 'Native_image', format: 'native', template: 'image', provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6065050085' },
+    { name: 'Inter_image', format: 'interstitial', provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5888907413' },
+    { name: 'Inter_MAX', format: 'interstitial', provider: 'appLovin', adUnitId: 'ce264f1335f42a81' }
+  ],
+  loadingMs: 3_000,
+  attemptTimeoutMs: 3_000,
+  maxLoadingMs: 12_000,
+  showTimeoutMs: 2_000
+} as const
+
+export const readingAdsConfig = {
+  nativeUnits: [
+    { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/8313347043' },
+    { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6065050085' }
+  ],
+  nativeTimeoutMs: 6_000,
+  showTimeoutMs: 2_000,
+  detailUnits: profileCompletionAdsConfig.units,
+  detailAttemptTimeoutMs: 2_000,
+  detailMaxLoadingMs: 8_000
+} as const

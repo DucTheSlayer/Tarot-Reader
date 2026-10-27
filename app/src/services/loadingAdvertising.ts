@@ -6,8 +6,10 @@ import { NativeAdBridge as native, type NativeAdBounds as LoadingAdBounds } from
 export type { NativeAdBounds as LoadingAdBounds } from './nativeAdView'
 const finished = ref(Capacitor.getPlatform() !== 'android')
 const visible = ref(false)
+const reserved = ref(false)
 export const loadingAdFinished = readonly(finished)
 export const loadingAdVisible = readonly(visible)
+export const loadingAdReserved = readonly(reserved)
 
 let flow: Promise<void> | null = null
 let controller: AbortController | null = null
@@ -40,6 +42,7 @@ async function attempt<T>(
 
 async function destroyNative(): Promise<void> {
   visible.value = false
+  reserved.value = false
   try {
     await native.destroy()
   } catch (error) {
@@ -54,6 +57,14 @@ export function updateLoadingAdBounds(value: LoadingAdBounds): void {
 
 export function setLoadingAdVisible(value: boolean): void {
   if (visible.value) void native.setVisible({ visible: value }).catch(() => cancelLoadingAdvertising())
+  // Do not hold startup or replay its native ad after returning from background.
+  if (!value) cancelLoadingAdvertising()
+}
+
+export function finishLoadingAdvertisingForContent(): void {
+  // Only an acknowledged first frame commits the five-second display hold.
+  // Data readiness wins while initializing, loading, or attaching the view.
+  if (!visible.value) cancelLoadingAdvertising()
 }
 
 export function cancelLoadingAdvertising(): void {
@@ -76,10 +87,12 @@ function holdAd(signal: AbortSignal): Promise<void> {
   })
 }
 
-export function startLoadingAdvertising(value: LoadingAdBounds): Promise<void> {
-  bounds = value
+type PrepareLoadingBounds = (signal: AbortSignal) => Promise<LoadingAdBounds | null>
+
+export function startLoadingAdvertising(value: LoadingAdBounds | PrepareLoadingBounds): Promise<void> {
   if (finished.value) return Promise.resolve()
   if (flow) return flow
+  bounds = typeof value === 'function' ? null : value
   controller = new AbortController()
   const signal = controller.signal
   flow = (async () => {
@@ -91,6 +104,7 @@ export function startLoadingAdvertising(value: LoadingAdBounds): Promise<void> {
     try {
       for (const unit of units) {
         if (signal.aborted) break
+        let loaded = false
         try {
           await attempt(async (isCurrent) => {
             const ready = await initializeAdProvider(unit.provider)
@@ -98,11 +112,14 @@ export function startLoadingAdvertising(value: LoadingAdBounds): Promise<void> {
             if (!ready) throw new Error(`${unit.provider} is unavailable.`)
             await native.load({ provider: unit.provider, adUnitId: unit.adUnitId })
             if (!isCurrent()) throw new Error('Loading advertising attempt expired.')
-            if (!bounds || document.visibilityState === 'hidden') throw new Error('Loading screen is hidden.')
+            if (document.visibilityState === 'hidden') throw new Error('Loading screen is hidden.')
           }, signal, loadingAdsConfig.attemptTimeoutMs)
+          loaded = true
           // Loading near the request deadline must still leave a separate
           // budget for the first visible frame, followed by the full hold.
           await attempt(async (isCurrent) => {
+            reserved.value = true
+            if (typeof value === 'function') bounds = await value(signal)
             if (!isCurrent() || !bounds) throw new Error('Loading screen is unavailable.')
             await native.show(bounds)
           }, signal, loadingAdsConfig.showTimeoutMs)
@@ -114,12 +131,14 @@ export function startLoadingAdvertising(value: LoadingAdBounds): Promise<void> {
           await holdAd(signal)
           break
         } catch (error) {
-          if (!signal.aborted) console.info(`Loading ad ${unit.name} missed; trying the next configured ID.`, error)
+          if (!signal.aborted) console.info(`Loading ad ${unit.name} ${loaded ? 'could not be displayed' : 'missed'}.`, error)
         } finally {
           // Cancels the pending native request and invalidates late callbacks
           // before the next provider can start.
           await destroyNative()
         }
+        // Inventory success ends the waterfall, even if layout/show failed.
+        if (loaded) break
         if (document.visibilityState === 'hidden') break
       }
     } finally {

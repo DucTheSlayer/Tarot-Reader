@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import 'vue'
 
 const mocks = vi.hoisted(() => ({
   config: {
@@ -10,8 +11,9 @@ const mocks = vi.hoisted(() => ({
   },
   native: {
     createBanner: vi.fn(), showBanner: vi.fn(), hideBanner: vi.fn(), destroyBanner: vi.fn(),
-    getBannerHeight: vi.fn(), createMaxBanner: vi.fn(), showMaxBanner: vi.fn(),
-    hideMaxBanner: vi.fn(), destroyMaxBanner: vi.fn()
+    getBannerHeight: vi.fn(), getBannerState: vi.fn(), createMaxBanner: vi.fn(), showMaxBanner: vi.fn(),
+    hideMaxBanner: vi.fn(), destroyMaxBanner: vi.fn(),
+    loadNativeAd: vi.fn(), showNativeAd: vi.fn(), destroyNativeAd: vi.fn(), updateNativeAdRect: vi.fn()
   },
   sdk: {
     initControllers: vi.fn(),
@@ -40,10 +42,11 @@ function deferred<T>() {
 beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
+  mocks.config.settings.dev = false
   vi.useFakeTimers()
+  vi.stubGlobal('document', { visibilityState: 'visible' })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'info').mockImplementation(() => {})
-  mocks.config.settings.dev = false
   mocks.sdk.initControllers.mockResolvedValue(undefined)
   mocks.sdk.Ads.init.mockResolvedValue(undefined)
   mocks.sdk.Ads.initAdMob.mockResolvedValue(undefined)
@@ -57,6 +60,7 @@ beforeEach(() => {
   })
   mocks.native.createBanner.mockResolvedValue({ width: 360, height: 60 })
   mocks.native.getBannerHeight.mockResolvedValue({ height: 60 })
+  mocks.native.getBannerState.mockResolvedValue({ exists: true, visible: true, height: 60 })
   for (const method of ['showBanner', 'hideBanner', 'destroyBanner', 'createMaxBanner', 'showMaxBanner', 'hideMaxBanner', 'destroyMaxBanner'] as const) {
     mocks.native[method].mockResolvedValue(undefined)
   }
@@ -64,13 +68,175 @@ beforeEach(() => {
   mocks.max.isRewardedAdReady.mockResolvedValue({ ready: true })
 })
 
+describe('interstitial cache recovery', () => {
+  it('retries a load the SDK resolves without a ready ad, independently of rewarded', async () => {
+    mocks.max.isInterstitialReady.mockResolvedValue({ ready: false })
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledOnce()
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(false)
+    expect(mocks.sdk.Ads.ShowInterstitial).not.toHaveBeenCalled()
+    mocks.max.isInterstitialReady.mockResolvedValueOnce({ ready: false }).mockResolvedValue({ ready: true })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledTimes(2)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(true)
+    expect(mocks.sdk.Ads.ShowRewardedVideo).not.toHaveBeenCalled()
+  })
+
+  it('invalidates an expired cached ad and loads a replacement', async () => {
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(0)
+    mocks.max.isInterstitialReady.mockResolvedValueOnce({ ready: false })
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledTimes(2)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(true)
+  })
+
+  it('recovers from a load that never settles', async () => {
+    mocks.sdk.Ads.LoadInterstitial.mockReturnValueOnce(new Promise(() => {}))
+    mocks.max.isInterstitialReady.mockResolvedValueOnce({ ready: false })
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledTimes(2)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(true)
+  })
+
+  it('preserves the 60-second cooldown after startup without requiring rewarded', async () => {
+    const ads = await import('./advertising')
+    ads.recordStartupInterstitialClosed()
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(true)
+  })
+
+  it('reuses an ad that finishes loading after timeout instead of replacing it', async () => {
+    mocks.sdk.Ads.LoadInterstitial.mockReturnValueOnce(new Promise(() => {}))
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledOnce()
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(true)
+  })
+
+  it('does not send retry requests while the app is in the background', async () => {
+    mocks.max.isInterstitialReady.mockResolvedValue({ ready: false })
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(0)
+    vi.stubGlobal('document', { visibilityState: 'hidden' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledOnce()
+    vi.stubGlobal('document', { visibilityState: 'visible' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('SDK 1.6 native QA migration', () => {
+  const rect = { x: 20, y: 400, width: 300, height: 250 }
+
+  it('renders test inventory in an isolated SDK native view with the MREC template', async () => {
+    mocks.config.settings.dev = true
+    const ad = { headline: 'Test ad', hasVideoContent: false }
+    mocks.native.loadNativeAd.mockResolvedValue(ad)
+    const ads = await import('./advertising')
+    expect(await ads.loadQaNativeAd(rect)).toBe(ad)
+    expect(mocks.native.showNativeAd).toHaveBeenCalledWith({
+      adUnitId: 'ca-app-pub-3940256099942544/2247696110',
+      slot: 'tarot-advertising-qa', template: 'mrec', rect
+    })
+    await ads.cleanupQaAds()
+    expect(mocks.native.destroyNativeAd).toHaveBeenCalledWith({ slot: 'tarot-advertising-qa' })
+  })
+
+  it('does not show a native ad that finishes loading after the QA screen closes', async () => {
+    mocks.config.settings.dev = true
+    const load = deferred<unknown>()
+    mocks.native.loadNativeAd.mockReturnValue(load.promise)
+    const ads = await import('./advertising')
+    const pending = ads.loadQaNativeAd(rect)
+    await vi.waitFor(() => expect(mocks.native.loadNativeAd).toHaveBeenCalledOnce())
+    await ads.cleanupQaAds()
+    load.resolve({ headline: 'Late ad' })
+    expect(await pending).toBeNull()
+    expect(mocks.native.showNativeAd).not.toHaveBeenCalled()
+  })
+
+  it('skips a native ad when the reserved area cannot fit the template', async () => {
+    mocks.config.settings.dev = true
+    const ads = await import('./advertising')
+    expect(await ads.loadQaNativeAd({ ...rect, height: 200 })).toBeNull()
+    expect(mocks.native.loadNativeAd).not.toHaveBeenCalled()
+  })
+
+  it('keeps native QA unavailable in production', async () => {
+    const ads = await import('./advertising')
+    await expect(ads.loadQaNativeAd(rect)).rejects.toThrow('Advertising QA is disabled')
+    expect(mocks.native.loadNativeAd).not.toHaveBeenCalled()
+  })
+})
+
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
 describe('native banner lifecycle', () => {
+  it('recovers a detached native banner without requiring navigation or rewarded', async () => {
+    const ads = await import('./advertising')
+    await ads.showBannerAd()
+    mocks.native.getBannerState.mockResolvedValue({ exists: false, visible: false, height: 0 })
+    await ads.checkBannerHealth()
+    expect(mocks.native.destroyBanner).toHaveBeenCalledOnce()
+    expect(mocks.native.createBanner).toHaveBeenCalledTimes(2)
+    expect(ads.bannerVisible.value).toBe(true)
+  })
+
+  it('restores a hidden cached banner without making another ad request', async () => {
+    const ads = await import('./advertising')
+    await ads.showBannerAd()
+    mocks.native.getBannerState.mockResolvedValue({ exists: true, visible: false, height: 60 })
+    await ads.checkBannerHealth()
+    expect(mocks.native.createBanner).toHaveBeenCalledOnce()
+    expect(mocks.native.showBanner).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not let health polling bypass no-fill backoff or background visibility', async () => {
+    mocks.native.createBanner.mockRejectedValue(new Error('No fill'))
+    mocks.native.createMaxBanner.mockRejectedValue(new Error('No fill'))
+    const ads = await import('./advertising')
+    await ads.showBannerAd()
+    await ads.checkBannerHealth()
+    expect(mocks.native.createBanner).toHaveBeenCalledOnce()
+    await ads.hideBannerAd()
+    await ads.checkBannerHealth()
+    expect(mocks.native.getBannerState).not.toHaveBeenCalled()
+  })
+
+  it('falls back from a hung banner load and ignores its late completion', async () => {
+    const pending = deferred<{ width: number; height: number }>()
+    mocks.native.createBanner.mockReturnValueOnce(pending.promise)
+    const ads = await import('./advertising')
+    const showing = ads.showBannerAd()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await showing).toBe(true)
+    expect(mocks.native.destroyBanner).toHaveBeenCalledOnce()
+    expect(mocks.native.createMaxBanner).toHaveBeenCalledOnce()
+    pending.resolve({ width: 360, height: 60 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.native.showBanner).not.toHaveBeenCalled()
+    expect(mocks.native.showMaxBanner).toHaveBeenCalledOnce()
+  })
+
   it('loads a hidden banner before it is requested and reuses it across routes', async () => {
     const ads = await import('./advertising')
     await ads.preloadBannerAd()

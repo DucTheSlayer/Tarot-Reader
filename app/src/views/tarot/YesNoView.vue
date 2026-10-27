@@ -11,7 +11,9 @@ import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
-import { showInterstitialAtNaturalBreak } from '../../services/advertising'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import RevealedCards from '../../components/common/RevealedCards.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
 
 type Phase = 'initial' | 'drawing' | 'result'
 
@@ -36,7 +38,6 @@ function startDraw() {
 
 function onRevealed() {
   phase.value = 'result'
-  void showInterstitialAtNaturalBreak()
 }
 
 function drawAgain() {
@@ -59,8 +60,11 @@ function clearQuestion() {
   >
     <ScreenHeader :title='ui("Yes or No")' back-to="/tarot" />
     <ScreenContent :spread="phase === 'initial'">
-      <CardDrawAnimation :card="card" :active="phase === 'drawing'" variant="yes-no" @revealed="onRevealed">
-        <template v-if="card && guidance">
+      <CardDrawAnimation v-if="phase === 'drawing'" :card="card" :active="true" variant="yes-no" @revealed="onRevealed" />
+      <section v-if="phase === 'result' && card && guidance" class="yesno__reading-result">
+        <RevealedCards :cards="[card]" />
+        <CardReadingPanel :key="card.id" :cards="[card]">
+          <template #default>
           <p v-if="trimmedQuestion" class="screen__question reveal-item reveal-item--1">
             “{{ trimmedQuestion }}”
           </p>
@@ -110,11 +114,10 @@ function clearQuestion() {
             {{ guidance.guidance }}
           </div>
 
-          <div class="reveal-item reveal-item--7 reveal-actions">
-            <DrawAgainBar back-to="/tarot" @draw-again="drawAgain" />
-          </div>
-        </template>
-      </CardDrawAnimation>
+          </template>
+        </CardReadingPanel>
+        <DrawAgainBar back-to="/tarot" @draw-again="drawAgain" />
+      </section>
 
       <Transition name="idle">
         <div v-if="phase === 'initial'" class="screen__idle yesno__idle">
@@ -145,10 +148,12 @@ function clearQuestion() {
         </div>
       </Transition>
     </ScreenContent>
+    <ReadingNativeAd v-if="phase === 'result'" />
   </main>
 </template>
 
 <style scoped>
+.yesno__reading-result { display: grid; gap: 24px; }
 .yesno__idle {
   padding-bottom: var(--space-2);
 }

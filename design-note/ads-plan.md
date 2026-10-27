@@ -1,6 +1,54 @@
 # Kế hoạch quảng cáo — Ads Plan
 
-Phạm vi: kịch bản quảng cáo của Tarot Zodiac Pocket Zone, triển khai lần lượt theo từng vị trí. Màn loading đã tích hợp; vị trí tiếp theo là Interstitial khi mở app.
+Phạm vi: quảng cáo Android của Tarot Zodiac Pocket Zone (`com.zl.ob.tarot.zodiac.pocket`). Giữ nguyên ID hiện có, gồm MREC_MAX `34f6c522d7ed927a`.
+
+## Kịch bản hiện hành — cập nhật 27/10/2026
+
+Quy tắc hiện hành ưu tiên phần này khi khác với ghi chép triển khai cũ bên dưới. Chi tiết bố cục và tiêu chí kiểm tra nằm tại [Kế hoạch chỉ hiện khung khi quảng cáo sẵn sàng](ads-ready-layout-plan.md); bản ghi trước thay đổi UX nằm tại [Lịch sử quảng cáo](ads-history.md).
+
+- Loading, chọn ngôn ngữ, giới thiệu và Profile tải quảng cáo ẩn. Đang tải hoặc tất cả nguồn lỗi thì không có ô rỗng, viền, placeholder hoặc chiều cao dành cho ads.
+- Chỉ mở khung sau khi có creative và đo được vị trí hợp lệ: Native/MREC loading và onboarding 300×250, Native Profile 300×200, MAX MREC luôn 300×250.
+- Giữ waterfall tuần tự `MREC_Meta → MREC_Native → MREC_MAX`. Tải thành công thì dừng chuỗi, kể cả khi không thể hiển thị creative đó. Production không dùng ID test làm dự phòng.
+- Loading: nếu dữ liệu sẵn sàng trước khi SDK xác nhận lượt vẽ đầu tiên, hủy quảng cáo chưa hiện và dọn native rồi đi tiếp. Không chờ hết waterfall. Nếu quảng cáo đã hiện, giữ mốc 5 giây sau lượt vẽ đầu tiên; vào nền hoặc lỗi thì dọn sớm.
+- Sau khi native loading được dọn và dữ liệu sẵn sàng, thử Inter startup đã cache đúng một lần. Chưa sẵn sàng thì đi tiếp, không bật bù; nội dung màn kế tiếp chỉ mount sau khi Inter đóng. App Open không tự chạy ở startup.
+- Ngôn ngữ và giới thiệu có session riêng; ba slide giới thiệu giữ chung một creative. Profile giữ cùng session qua bốn bước và Back. Khi đang nhập hoặc viewport thiếu chỗ, ẩn creative và thu khung; kiểm tra lại vị trí trước khi hiện lại.
+- Banner chỉ dành chiều cao sau khi SDK tải xong và lệnh hiển thị thành công; giữ backoff 30/60/120 giây khi lỗi. Các route Profile không hiện banner.
+- Inter trong nội dung giữ cooldown 60 giây; Rewarded do người dùng chủ động chọn và chỉ nhận thưởng từ callback SDK.
+
+### Sau Profile — loading thiết lập hồ sơ và quảng cáo toàn màn hình
+
+Yêu cầu cập nhật ngày 27/10/2026. Luồng lần đầu: `Profile (bốn bước) → Đang thiết lập hồ sơ → một quảng cáo từ chuỗi Native_video → Native_image → Inter_image → MAX dự phòng → đóng quảng cáo → Tarot Home`. Chỉ gọi nguồn kế tiếp khi nguồn trước tải lỗi/no fill/timeout; một lượt chỉ hiện một quảng cáo.
+
+| Nguồn | ID | Cách gọi |
+| --- | --- | --- |
+| 1. Native_video | `ca-app-pub-8467610367562059/8313347043` | Google Native, template fullscreen video tối, media phía trên |
+| 2. Native_image | `ca-app-pub-8467610367562059/6065050085` | Google Native, template fullscreen ảnh sáng, thông tin phía trên media |
+| 3. Inter_image | `ca-app-pub-8467610367562059/5888907413` | Google Interstitial |
+| 4. Inter MAX hiện có | `ce264f1335f42a81` | AppLovin MAX Interstitial |
+
+- Lưu hồ sơ và chờ dọn native Profile trước khi mở `/profile/loading`. Bỏ qua toàn bộ các trường vẫn hoàn tất luồng này. Chỉnh sửa hồ sơ trong Cài đặt tiếp tục quay về Cài đặt, không chạy loading/Inter mới.
+- Loading hiển thị tiêu đề “Đang thiết lập hồ sơ”, chuyển động chờ, không có phần trăm giả hoặc ô native/banner. Nội dung có bản dịch cho 11 ngôn ngữ đang phát hành; tôn trọng giảm chuyển động.
+- Loading tối thiểu **3 giây**, mỗi nguồn tối đa **3 giây** gồm khởi tạo SDK, tổng thời gian tải tối đa **12 giây** từ lúc bắt đầu. Các mốc nằm trong `profileCompletionAdsConfig`. Nguồn lỗi được dọn xong trước khi thử nguồn tiếp theo; tải thành công thì dừng chuỗi. Không có ad hoặc show lỗi thì vào Home; không bật bù sau khi đã rời luồng.
+- Native đã tải mở màn riêng, có nút đóng 48×48px ngay từ đầu, Back/Escape cũng đóng; không bắt xem hết video hoặc bấm CTA. AdChoices và CTA nằm trong native view, tách nút đóng bằng thanh công cụ/khoảng cách. Media dùng `MediaView`, không kéo giãn/crop creative. Media thực tế có thể là ảnh hoặc video tùy response, tên ID không bảo đảm loại creative.
+- Gắn Native tối đa **2 giây** để xác nhận lượt vẽ đầu tiên. Không vừa màn hoặc asset không vừa thì dọn lượt đó, đi tiếp; không tải thêm ad sau khi đã có creative. Interstitial do SDK hiển thị và quyết định nút đóng; chờ callback đóng/lỗi rồi mới vào Home.
+- Màn và controller dùng lại được qua `FullscreenNativeAd.vue` và `createFullscreenAdSession()` trong `fullscreenAds.ts`; xem [cách tích hợp vị trí khác](fullscreen-ads.md). Native có hai template dùng chung `FullscreenNativeAdLayout`, bridge `TarotFullscreenNative` riêng với MREC. `TarotFullscreenInterstitial` có reset session riêng, không dùng lại cờ startup đã tiêu thụ. Controller có một chủ sở hữu để tránh hai vị trí hủy ad của nhau.
+- Banner tự ẩn khi fullscreen đang mở và chỉ khôi phục sau cleanup nếu route cho phép. Khi đóng một ad đã hiện, cập nhật cooldown chung 60 giây cho Inter trong nội dung.
+- Rời màn hoặc app vào nền lúc loading/Native: hủy timer/request/view, không phát bù. Nếu chính Inter đã mở làm activity pause thì vẫn chờ Inter đóng.
+- Tải lại app hoặc mở trực tiếp `/profile/loading` không chạy lại vị trí ads: route chỉ hợp lệ khi vừa hoàn tất Profile trong phiên hiện tại. Hồ sơ đã lưu vẫn được giữ.
+- QA dùng Google Native Video, Native Image và Interstitial test ID đúng định dạng; production chỉ dùng bốn ID nêu trên. Waterfall MREC 300×250 hiện có giữ nguyên.
+- Xác minh bản bốn nguồn: 221 unit test và 17 ca UI với App shell/router thật, bridge quảng cáo giả lập đạt. Bao gồm hai template trên 320×480/320×568/360×640/393×873, Việt/Đức/Hindi/Nhật/Thái; đủ bốn nhánh; mọi nguồn miss; close trước lượt vẽ; timeout; nút Back qua Android back controller/Escape; nền app; rời route; màn ngang thiếu chỗ. Test controller kiểm tra callback muộn, cleanup tuần tự, lease và tái sử dụng renderer cho session mới.
+- Kiểm tra dữ liệu/bản dịch, TypeScript, production build, Capacitor sync và Android debug/test APK build đạt. Bản Inter-only trước được lưu tại `.verify/Tarot-profile-loading-2026-10-27.apk`; bản bốn nguồn là `.verify/Tarot-fullscreen-waterfall-2026-10-27.apk`. Bằng chứng UI mới: `.verify/fullscreen-waterfall-report.json`, `.verify/fullscreen-*.png`. Chưa kiểm tra creative/video/impression thật của bản mới trên thiết bị; giả lập không xác nhận inventory.
+
+### Kết quả trước khi bổ sung màn thiết lập hồ sơ
+
+- Đã nối loading vào điều kiện dữ liệu sẵn sàng, tách tải khỏi đo/gắn khung, bỏ khoảng trống lúc đang tải và chặn creative/callback muộn khi đã rời loading.
+- Đã kiểm tra lại cấu hình và các test waterfall: MREC_MAX vẫn là `34f6c522d7ed927a`, gọi qua AppLovin MAX đúng định dạng MREC. Không sửa source SDK công ty.
+- Xác minh: 202 unit test đạt; kiểm tra seed bản dịch và dữ liệu đạt; TypeScript và production build đạt; Capacitor sync, `:app:assembleDebug` và `:app:assembleDebugAndroidTest` đạt bằng JDK 21.
+- 35 ca giao diện với bridge giả lập đạt: 12 ca loading (tải chậm, dữ liệu xong trước/sau creative, hủy khi đang gắn view, no fill, show lỗi, nền app, MAX dự phòng và Inter startup), 9 ca ngôn ngữ/giới thiệu và 14 ca Profile. Bao gồm 320×568, 360×640, 393×873 và màn 320×480 bỏ qua ads; Profile kiểm tra nhập liệu, Back và giữ cùng creative qua bốn bước.
+- Bằng chứng loading: `.verify/check-loading-ready.cjs`, `.verify/loading-ready-report.json`, ảnh `.verify/loading-ready-*.png`. APK debug cấu hình production: `.verify/Tarot-ads-ready-2026-10-27.apk`.
+- Không có thiết bị ADB kết nối trong lượt này. APK instrumentation chỉ được build, chưa chạy trên máy; chưa xác nhận lại creative/video/impression thật hoặc cấu hình dashboard do bên cung cấp ID quản lý. Các ca giả lập kiểm tra bố cục/lifecycle, không xác nhận inventory thật.
+
+## Thông tin ID và ghi chép triển khai trước thay đổi UX
 
 ## Thông tin bạn điền
 
@@ -39,6 +87,16 @@ Triển khai theo thứ tự ba cột từ trái sang phải trong ảnh, theo y
 | 1 | Loading app | Native vid nhỏ | Vùng quảng cáo 300×250 ở phần dưới màn loading | Ảnh loading Mème Fun do người dùng cung cấp | Ba ID trong bảng trên | MREC | `MREC_Meta → MREC_Native (AdMob) → MREC_MAX` |
 | 2 | Ngay sau khi loading kết thúc | Interstitial | Quảng cáo toàn màn hình, đóng xong vào app | Yêu cầu mới nhất của người dùng | Inter MAX: `ce264f1335f42a81` | Không có backup | MAX |
 | 3 | Ba trang giới thiệu khi vào app lần đầu | Native video nhỏ | Nội dung giới thiệu thu gọn phía trên; khung ads 300×250 phía dưới | Giao diện giới thiệu hiện có của app | Dùng lại đúng ba ID của loading | MREC | `MREC_Meta → MREC_Native (AdMob) → MREC_MAX` |
+| 4 | Màn chọn ngôn ngữ trước phần giới thiệu | Native video nhỏ | Danh sách ngôn ngữ thu gọn, cuộn được phía trên; khung ads 300×250 phía dưới | Yêu cầu ngày 22/10/2026 | Dùng lại đúng ba ID của phần giới thiệu | MREC | `MREC_Meta → MREC_Native (AdMob) → MREC_MAX` |
+
+### Vị trí 4 — Native dưới màn chọn ngôn ngữ
+
+- Áp dụng màn chọn ngôn ngữ trong onboarding lần đầu. Mỗi màn ngôn ngữ/giới thiệu có session riêng, dùng cùng component và native bridge hiện có; không sửa SDK công ty.
+- Dùng lại ID, thứ tự fallback, theme, Native timeout 8 giây/ID và MAX timeout 12 giây của phần giới thiệu. QA dùng Google Native Video test ID; production dùng ID thật.
+- Chừa ô 300×250 phía dưới; danh sách ngôn ngữ cuộn trong phần phía trên, nút tiếp tục luôn truy cập được. Nếu tất cả ID miss hoặc màn quá nhỏ, dọn và thu khung ads để trả diện tích cho danh sách.
+- Chọn ngôn ngữ không tải lại ad. Tiếp tục/quay lại giữa ngôn ngữ và giới thiệu sẽ hủy lượt đang tải, chờ dọn native rồi mới tạo session của màn kế tiếp. Ba slide giới thiệu vẫn dùng chung một ad, không refresh theo slide.
+- Không bắt người dùng xem hết video hay chờ quảng cáo tải xong mới được tiếp tục. Click, impression và media do native SDK quản lý.
+- Kiểm tra ngày 22/10/2026: 151 unit test đạt, production build đạt; 9 tình huống trình duyệt với bridge giả lập đạt (layout 360×640, 393×873, 320×568; ngôn ngữ dài; no fill, màn 320×480 bỏ qua ads, tải chậm, quay lại ngôn ngữ). Đây là kiểm tra layout/lifecycle, chưa xác nhận inventory hoặc video thật trên thiết bị ở vị trí mới.
 
 ### Vị trí 2 — Inter ngay sau loading
 
@@ -119,6 +177,16 @@ Hai ID AdMob chưa trả creative trong lượt này; không phải bằng chứ
 - Bản QA dùng một Google Native test ID, không gọi ba ID thật. Bản production chỉ dùng ba ID đã cung cấp.
 
 ## Hiện trạng triển khai
+
+### Tương thích ALF SDK 1.6.0 — 22/10/2026
+
+- Dự án đã cài `@alf/app-sdk` 1.6.0 từ registry mới `git.ifr.vn`.
+- Đã bỏ `NativeAdData.mediaUrl` và bổ sung metadata media/video theo SDK mới.
+- Advertising QA trên Android dùng native view của SDK với template `mrec` trong ô 300×250, slot riêng `tarot-advertising-qa`. HTML preview chỉ dành cho web; bỏ gọi báo click thủ công. SDK quản lý click và impression.
+- Các thao tác native QA đi qua proxy UI thread của app; cập nhật rect khi resize, hủy slot và bỏ kết quả tải muộn khi rời màn. Banner QA và native QA không chiếm cùng vùng hiển thị.
+- Đồng bộ AdMob Meta mediation adapter của app lên `6.22.0.1`, khớp SDK mới. Loading, Inter startup và native onboarding tiếp tục dùng bridge hiện tại.
+- Xác minh: 150 unit test đạt; build production và QA đạt; Capacitor sync nhận SDK 1.6.0; `:app:assembleDebug` và `:app:assembleDebugAndroidTest` đạt bằng JDK 21.
+- Chưa kiểm tra hiển thị/impression/video trên điện thoại sau lần nâng SDK này vì không có thiết bị ADB kết nối. Build được test APK không có nghĩa là đã chạy instrumentation test trên thiết bị.
 
 - Đã thêm `LoadingAdHost.vue` vào `App.vue` và bộ điều khiển `loadingAdvertising.ts` cho waterfall tuần tự, timeout và cleanup.
 - Android dùng `TarotLoadingAdPlugin`: hai ID đầu tải bằng Google `AdLoader`/`NativeAdView` với `MediaView`, CTA, nhãn quảng cáo và AdChoices; ID cuối dùng MAX `MaxAdView` định dạng MREC.

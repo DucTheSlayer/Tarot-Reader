@@ -18,6 +18,11 @@ const localeLabel = computed(() =>
     <MysticalBackground />
     <h1>{{ t('nav.settings') }}</h1>
     <nav class="settings-list" :aria-label="t('nav.settings')">
+      <RouterLink to="/settings/profile" class="settings-row">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2" /></svg>
+        <span class="settings-row__label">{{ t('profile.title') }}</span>
+        <span class="settings-row__arrow" aria-hidden="true">›</span>
+      </RouterLink>
       <RouterLink to="/settings/language" class="settings-row">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12M9 3v2M5 5c1 5 4 8 8 10M13 5c-1 5-4 8-9 11M14 21l4-10 4 10M15.5 17h5" /></svg>
         <span class="settings-row__label">{{ t('settings.language') }}</span>

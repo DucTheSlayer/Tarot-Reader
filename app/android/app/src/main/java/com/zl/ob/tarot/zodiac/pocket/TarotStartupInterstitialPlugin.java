@@ -62,7 +62,7 @@ public class TarotStartupInterstitialPlugin extends Plugin {
             loading = call;
             final int request = generation;
             if (provider.equals("admob")) {
-                // QA only: sample inventory with the same close/failure contract.
+                // AdMob placements and QA share the same close/failure contract.
                 InterstitialAd.load(getActivity(), id, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
                     @Override public void onAdLoaded(InterstitialAd ad) {
                         if (request != generation || consumed) return;
@@ -157,6 +157,18 @@ public class TarotStartupInterstitialPlugin extends Plugin {
         onUi(call, () -> {
             consumed = true;
             clear();
+            call.resolve();
+        });
+    }
+
+    protected void resetForNextPlacement(PluginCall call) {
+        onUi(call, () -> {
+            if (showing != null) {
+                call.reject("Cannot reset an open interstitial.");
+                return;
+            }
+            clear();
+            consumed = false;
             call.resolve();
         });
     }

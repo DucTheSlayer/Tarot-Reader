@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ui } from '../../i18n/reading'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { TarotCard } from '../../types/tarotCard'
 import {
   YEARLY_SLOTS,
@@ -15,7 +15,11 @@ import CardDrawAnimation from '../../components/common/CardDrawAnimation.vue'
 import CardSlotLabel from '../../components/common/CardSlotLabel.vue'
 import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
-import { showInterstitialAtNaturalBreak } from '../../services/advertising'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import { openCardDetails } from '../../services/cardDetails'
+import { onAndroidBack } from '../../services/androidBack'
+import { cardDetailOpen } from '../../services/readingAdState'
 
 type Phase = 'initial' | 'drawing' | 'result'
 
@@ -42,6 +46,13 @@ const visited = ref<Set<number>>(new Set())
 const northStarOpen = ref(false)
 const northStarAutoOpened = ref(false)
 const detailIndex = ref<number | null>(null)
+let removeDetailBack: (() => void) | undefined
+watch(detailIndex, value => {
+  if (value === null) cardDetailOpen.value = false
+  removeDetailBack?.()
+  removeDetailBack = value === null ? undefined : onAndroidBack(() => { detailIndex.value = null })
+})
+onBeforeUnmount(() => removeDetailBack?.())
 
 const detailReading = computed(() => {
   if (detailIndex.value === null) return null
@@ -90,7 +101,6 @@ function scrollToIndex(i: number) {
 function goTo(i: number) {
   if (i < 0 || i >= cards.value.length) return
   activeIndex.value = i
-  markVisited(i)
   scrollToIndex(i)
 }
 
@@ -104,7 +114,7 @@ function goNext() {
 
 function onSlideTap(i: number) {
   if (i === activeIndex.value) {
-    detailIndex.value = i
+    void openCardDetails(cards.value[i], () => { detailIndex.value = i })
   } else {
     goTo(i)
   }
@@ -127,7 +137,6 @@ function onScroll() {
   })
   if (closest !== activeIndex.value) {
     activeIndex.value = closest
-    markVisited(closest)
   }
 }
 
@@ -140,7 +149,6 @@ function startDraw() {
 function onRevealed() {
   resetResult()
   phase.value = 'result'
-  void showInterstitialAtNaturalBreak()
 }
 
 function drawAgain() {
@@ -151,7 +159,7 @@ function drawAgain() {
 
 function resetResult() {
   activeIndex.value = 0
-  visited.value = new Set([0])
+  visited.value = new Set()
   northStarOpen.value = false
   northStarAutoOpened.value = false
   detailIndex.value = null
@@ -245,7 +253,12 @@ function resetResult() {
             />
           </div>
 
-          <section class="yearly__north">
+          <CardReadingPanel :key="cards.map(card => card.id).join(',')" :cards="cards" :labels="YEARLY_SLOTS.map(label => ui(label))" :active-index="activeIndex" custom-detail @update:active-index="goTo" @read="markVisited" @detail="detailIndex = $event">
+            <template #default="{ card, index }">
+              <div class="yearly__card-reading"><h3>{{ ui('Energy') }}</h3><p>{{ getYearlyCardReading(card, index).energy }}</p><h3>{{ ui('What to nurture') }}</h3><p>{{ getYearlyCardReading(card, index).nurture }}</p><h3>{{ ui('What to watch') }}</h3><p>{{ getYearlyCardReading(card, index).watch }}</p></div>
+            </template>
+          </CardReadingPanel>
+          <section v-if="visitedCount === cards.length" class="yearly__north">
             <button
               type="button"
               class="yearly__north-toggle"
@@ -297,6 +310,7 @@ function resetResult() {
         </div>
       </Transition>
     </ScreenContent>
+    <ReadingNativeAd v-if="phase === 'result'" :paused="detailIndex !== null" />
 
     <Transition name="sheet">
       <div v-if="detailReading" class="yearly-sheet" @click.self="detailIndex = null">
@@ -335,6 +349,7 @@ function resetResult() {
 </template>
 
 <style scoped>
+.yearly__card-reading { display: grid; gap: 12px; line-height: 1.7; color: var(--color-text); }
 .yearly__idle {
   padding-bottom: var(--space-2);
 }

@@ -22,6 +22,7 @@ const READY_POLL_MS = 250
 const REWARDED_ON_DEMAND_TIMEOUT_MS = 2_000
 const BANNER_RETRY_MIN_MS = 30_000
 const BANNER_RETRY_MAX_MS = 120_000
+const AD_LOAD_TIMEOUT_MS = 20_000
 
 export interface AdProviderStatus {
   appLovin: boolean
@@ -57,6 +58,9 @@ interface LoadedBanner {
 let loadedBanner: LoadedBanner | null = null
 let interstitialWarm = false
 let interstitialLoadPromise: Promise<void> | null = null
+let interstitialRetryTimer: ReturnType<typeof setTimeout> | null = null
+let interstitialRetryAttempt = 0
+let interstitialShowing = false
 let rewardedWarm = false
 let rewardedLoadPromise: Promise<void> | null = null
 let lastFullscreenAdAt = 0
@@ -85,6 +89,17 @@ function requireAndroidQa(): void {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function withAdLoadTimeout<T>(work: Promise<T>, timeoutMs = AD_LOAD_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Ad load timed out after ${timeoutMs / 1000}s.`)), timeoutMs)
+    })])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 async function waitForReady(check: () => Promise<boolean>, timeoutMs = READY_TIMEOUT_MS): Promise<boolean> {
@@ -219,16 +234,16 @@ async function loadBanner(): Promise<LoadedBanner | null> {
     try {
       if (banner.provider === 'admob') {
         const client = isAndroid() ? TarotAdMobUiProxy : ALFAdMob
-        const size = await client.createBanner({
+        const size = await withAdLoadTimeout(client.createBanner({
           adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER', size: 'ADAPTIVE', hidden: true
-        })
+        }))
         bannerHeightState.value = normalizeBannerHeight(size.height)
       } else if (isAndroid()) {
-        await TarotAdMobUiProxy.createMaxBanner({
+        await withAdLoadTimeout(TarotAdMobUiProxy.createMaxBanner({
           adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER', size: 'ADAPTIVE', hidden: true
-        })
+        }))
       } else {
-        await ALFAppLovinMAX.createBanner({ adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER' })
+        await withAdLoadTimeout(ALFAppLovinMAX.createBanner({ adUnitId: banner.adUnitId, position: 'BOTTOM_CENTER' }))
       }
       await bannerClient(banner).hideBanner({ adUnitId: banner.adUnitId })
       loadedBanner = banner
@@ -319,25 +334,71 @@ export function destroyBannerAd(): Promise<void> {
   })
 }
 
+// Inspect only the cached view. Failed loads retain their existing retry delay;
+// polling must not bypass backoff or request a fresh ad every 15 seconds.
+export async function checkBannerHealth(): Promise<void> {
+  if (!isAndroid() || !bannerWanted || !loadedBanner || document.visibilityState === 'hidden') return
+  const restore = await queueBannerOperation(async () => {
+    if (!bannerWanted || !loadedBanner) return false
+    const state = await TarotAdMobUiProxy.getBannerState({ adUnitId: loadedBanner.adUnitId })
+    if (state.exists && state.visible && state.height > 0) return false
+    if (!state.exists || state.height <= 0) {
+      await disposeBanner(loadedBanner)
+      loadedBanner = null
+      bannerVisibleState.value = false
+    }
+    console.info('Restoring missing or hidden banner view.')
+    return true
+  })
+  if (restore && bannerWanted) await showBannerAd()
+}
+
 async function loadInterstitial(): Promise<void> {
   if (isWeb()) return
   const status = await initializeAdvertising()
+  // A native load may complete after the app's timeout. Reuse that ad rather
+  // than replacing it when the retry timer fires.
+  if (interstitialRetryAttempt > 0 && await isInterstitialReady()) {
+    interstitialWarm = true
+    interstitialRetryAttempt = 0
+    return
+  }
 
   if (adsQaEnabled) {
-    if (!status.adMob) return
-    await TarotAdMobUiProxy.loadInterstitial({ adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial })
+    if (!status.adMob) throw new Error('Interstitial provider unavailable.')
+    await withAdLoadTimeout(TarotAdMobUiProxy.loadInterstitial({ adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial }), 90_000)
   } else {
-    if (!status.appLovin) return
-    await ALF.Instance.Ads.LoadInterstitial()
+    if (!status.appLovin) throw new Error('Interstitial provider unavailable.')
+    await withAdLoadTimeout(ALF.Instance.Ads.LoadInterstitial(), 90_000)
   }
+  // AdController catches native load errors internally. A resolved promise is
+  // not proof that an ad exists, so check the native cache before marking warm.
+  if (!(await isInterstitialReady())) throw new Error('Interstitial load completed without a ready ad.')
   interstitialWarm = true
+  interstitialRetryAttempt = 0
+}
+
+function scheduleInterstitialRetry(): void {
+  if (interstitialRetryTimer !== null || isWeb()) return
+  const delayMs = Math.min(30_000 * 2 ** Math.min(interstitialRetryAttempt++, 2), 120_000)
+  console.info(`Interstitial unavailable; retrying in ${delayMs / 1000}s.`)
+  interstitialRetryTimer = setTimeout(() => {
+    interstitialRetryTimer = null
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      scheduleInterstitialRetry()
+    } else warmInterstitialAd()
+  }, delayMs)
 }
 
 export function warmInterstitialAd(): void {
-  if (interstitialWarm || interstitialLoadPromise || isWeb()) return
+  if (interstitialWarm || interstitialLoadPromise || interstitialRetryTimer !== null || isWeb()) return
 
   interstitialLoadPromise = loadInterstitial()
-    .catch((error) => console.warn('Interstitial preload failed.', error))
+    .catch((error) => {
+      interstitialWarm = false
+      console.warn('Interstitial preload failed.', error)
+      scheduleInterstitialRetry()
+    })
     .finally(() => {
       interstitialLoadPromise = null
     })
@@ -361,12 +422,19 @@ async function isInterstitialReady(): Promise<boolean> {
 }
 
 async function showPreparedInterstitial(): Promise<boolean> {
-  if (!interstitialWarm || !(await isInterstitialReady())) return false
+  if (!interstitialWarm) return false
+  if (!(await isInterstitialReady())) {
+    interstitialWarm = false
+    console.info('Interstitial cache is no longer ready; preloading again.')
+    warmInterstitialAd()
+    return false
+  }
 
   if (adsQaEnabled) {
     await TarotAdMobUiProxy.showInterstitial({ adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial })
   } else {
     await ALF.Instance.Ads.ShowInterstitial(() => {
+      lastFullscreenAdAt = Date.now()
       if (bannerWanted) void showBannerAd()
     })
   }
@@ -378,21 +446,22 @@ async function showPreparedInterstitial(): Promise<boolean> {
 }
 
 export async function showInterstitialAtNaturalBreak(): Promise<boolean> {
-  if (isWeb() || !isInterstitialCooldownComplete(lastFullscreenAdAt)) return false
-  await initializeAdvertising()
-
-  if (!interstitialWarm) {
-    warmInterstitialAd()
-    return false
-  }
-
+  if (isWeb() || interstitialShowing || !isInterstitialCooldownComplete(lastFullscreenAdAt)) return false
+  interstitialShowing = true
   try {
+    await initializeAdvertising()
+    if (!interstitialWarm) {
+      warmInterstitialAd()
+      return false
+    }
     return await showPreparedInterstitial()
   } catch (error) {
     console.warn('Interstitial ad failed to show.', error)
     interstitialWarm = false
     warmInterstitialAd()
     return false
+  } finally {
+    interstitialShowing = false
   }
 }
 
@@ -592,42 +661,58 @@ const WEB_NATIVE_PREVIEW: NativeAdData = {
   callToAction: 'Explore',
   iconUrl: '',
   imageUrl: '',
-  mediaUrl: '',
+  hasVideoContent: false,
+  mediaAspectRatio: 0,
+  videoDuration: 0,
+  videoCustomControlsEnabled: false,
   price: '',
   store: '',
   starRating: 0,
   advertiser: 'Tarot QA'
 }
 
-export async function loadQaNativeAd(): Promise<NativeAdData | null> {
+const QA_NATIVE_SLOT = 'tarot-advertising-qa'
+let qaNativeGeneration = 0
+export interface QaNativeRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export async function loadQaNativeAd(rect?: QaNativeRect): Promise<NativeAdData | null> {
   requireQaMode()
   if (isWeb()) return WEB_NATIVE_PREVIEW
   requireAndroidQa()
+  if (!rect || rect.width < 300 || rect.height < 250) return null
+  const generation = ++qaNativeGeneration
 
   const status = await initializeAdvertising()
-  if (!status.adMob) return null
+  if (!status.adMob || generation !== qaNativeGeneration) return null
   try {
-    return await TarotAdMobUiProxy.loadNativeAd({ adUnitId: ADMOB_ANDROID_TEST_IDS.native })
+    const options = { adUnitId: ADMOB_ANDROID_TEST_IDS.native, slot: QA_NATIVE_SLOT }
+    const ad = await TarotAdMobUiProxy.loadNativeAd(options)
+    if (generation !== qaNativeGeneration) return null
+    await TarotAdMobUiProxy.showNativeAd({ ...options, template: 'mrec', rect })
+    if (generation !== qaNativeGeneration) return null
+    return ad
   } catch (error) {
     console.warn('Native test ad failed to load.', error)
     return null
   }
 }
 
-export async function reportQaNativeClick(): Promise<void> {
+export async function updateQaNativeAdRect(rect: QaNativeRect): Promise<void> {
   if (!adsQaEnabled || !isAndroid()) return
-  try {
-    await TarotAdMobUiProxy.reportNativeAdClick({ adUnitId: ADMOB_ANDROID_TEST_IDS.native })
-  } catch (error) {
-    console.warn('Native test ad click could not be reported.', error)
-  }
+  await TarotAdMobUiProxy.updateNativeAdRect({ slot: QA_NATIVE_SLOT, rect })
 }
 
 export async function cleanupQaAds(): Promise<void> {
+  ++qaNativeGeneration
   removeRewardListeners?.()
   if (!adsQaEnabled || !isAndroid()) return
   try {
-    await TarotAdMobUiProxy.destroyNativeAd({ adUnitId: ADMOB_ANDROID_TEST_IDS.native })
+    await TarotAdMobUiProxy.destroyNativeAd({ slot: QA_NATIVE_SLOT })
   } catch {
     // Cleanup is best-effort.
   }

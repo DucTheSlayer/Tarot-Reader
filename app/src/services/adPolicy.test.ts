@@ -37,6 +37,8 @@ describe('ad placement policy', () => {
 
   it.each([
     '/welcome',
+    '/profile',
+    '/settings/profile',
     '/settings/ad-test',
     '/unrecognised'
   ])('keeps the banner away from excluded route %s', (path) => {
