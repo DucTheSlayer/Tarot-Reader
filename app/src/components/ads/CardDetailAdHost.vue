@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { onAndroidBack } from '../../services/androidBack'
 import { cardDetailAd, cardDetailCard, closeCardDetails } from '../../services/cardDetails'
-import { cardDetailAdPending } from '../../services/readingAdState'
+import { cardDetailAdPending, cardDetailOpen } from '../../services/readingAdState'
 import FullscreenNativeAd from './FullscreenNativeAd.vue'
 const TarotCardDetailView = defineAsyncComponent(() => import('../../views/tarot/TarotCardDetailView.vue'))
 
@@ -22,7 +22,7 @@ watch([cardDetailAdPending, cardDetailCard], async ([pending, card], [wasPending
   await nextTick()
   if (card) detailClose.value?.focus({ preventScroll: true })
   else if (pending) loadingClose.value?.focus({ preventScroll: true })
-  else if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
+  else if (!cardDetailOpen.value && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
 }, { flush: 'sync' })
 watch(() => route.fullPath, () => { void closeCardDetails() })
 function visibilityChanged() {

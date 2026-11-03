@@ -32,6 +32,7 @@ const languages = LOCALE_OPTIONS.filter(
 )
 
 const flags: Record<AppLocale, string> = {
+  'zh-CN': '🇨🇳',
   en: '🇬🇧',
   vi: '🇻🇳',
   'es-419': '🇪🇸',

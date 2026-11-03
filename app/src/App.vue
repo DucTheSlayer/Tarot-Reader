@@ -7,7 +7,11 @@ import { useZodiacStore } from './stores/zodiacStore'
 import AdBannerHost from './components/ads/AdBannerHost.vue'
 import LoadingAdHost from './components/ads/LoadingAdHost.vue'
 import CardDetailAdHost from './components/ads/CardDetailAdHost.vue'
+import InteractionAdHost from './components/ads/InteractionAdHost.vue'
+import { interactionAd } from './services/interactionAdvertising'
+import { readingNativeReserved } from './services/readingAdState'
 import {
+  cancelLoadingAdvertising,
   finishLoadingAdvertisingForContent,
   loadingAdFinished,
   loadingAdReserved
@@ -43,7 +47,8 @@ const errorMessage = computed(
 )
 
 watch([dataReady, hasError], ([ready, error]) => {
-  if (error || ready) finishLoadingAdvertisingForContent()
+  if (error) cancelLoadingAdvertising()
+  else if (ready) finishLoadingAdvertisingForContent()
 }, { immediate: true, flush: 'sync' })
 
 watch([contentReady, hasError], ([ready, error]) => {
@@ -82,8 +87,8 @@ function retryDatabase() {
 </script>
 
 <template>
-  <div v-if="isReady" class="app-shell">
-    <div class="app-shell__content">
+  <div v-if="isReady" class="app-shell" :class="{ 'app-shell--reading-native': readingNativeReserved }">
+    <div class="app-shell__content" :inert="!!interactionAd">
       <RouterView />
     </div>
     <AdBannerHost />
@@ -126,6 +131,7 @@ function retryDatabase() {
     </div>
   </main>
   <CardDetailAdHost />
+  <InteractionAdHost />
 </template>
 
 <style scoped>

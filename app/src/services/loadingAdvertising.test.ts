@@ -49,6 +49,45 @@ afterEach(() => {
 })
 
 describe('loading ad waterfall', () => {
+  it('allows cold SDK initialization and then a full independent native request budget', async () => {
+    const initialized = deferred<boolean>()
+    const inventory = deferred<void>()
+    mocks.initialize.mockReturnValueOnce(initialized.promise)
+    mocks.native.load.mockReturnValueOnce(inventory.promise)
+    const ads = await import('./loadingAdvertising')
+    ads.finishLoadingAdvertisingForContent()
+    const flow = ads.startLoadingAdvertising(bounds)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(mocks.native.load).not.toHaveBeenCalled()
+    initialized.resolve(true)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(ads.loadingAdFinished.value).toBe(false)
+    expect(mocks.native.destroy).not.toHaveBeenCalled()
+    inventory.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ads.loadingAdVisible.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
+    await flow
+    expect(ads.loadingAdFinished.value).toBe(true)
+  })
+
+  it('lets the MAX fallback finish after two no-fills without the old eight-second cancellation', async () => {
+    const inventory = deferred<void>()
+    mocks.native.load.mockRejectedValueOnce(new Error('No fill')).mockRejectedValueOnce(new Error('No fill')).mockReturnValueOnce(inventory.promise)
+    const ads = await import('./loadingAdvertising')
+    ads.finishLoadingAdvertisingForContent()
+    const flow = ads.startLoadingAdvertising(bounds)
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(mocks.native.load).toHaveBeenCalledTimes(3)
+    expect(mocks.initialize.mock.calls.map(([provider]) => provider)).toEqual(['admob', 'appLovin'])
+    expect(ads.loadingAdFinished.value).toBe(false)
+    inventory.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ads.loadingAdVisible.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
+    await flow
+  })
+
   it('loads without a slot and reserves space only after inventory succeeds', async () => {
     const loaded = deferred<void>()
     mocks.native.load.mockReturnValueOnce(loaded.promise)
@@ -68,50 +107,52 @@ describe('loading ad waterfall', () => {
     expect(ads.loadingAdReserved.value).toBe(false)
   })
 
-  it('does not start a waterfall when content is already ready', async () => {
+  it('still starts the waterfall when local content was already ready', async () => {
     const ads = await import('./loadingAdvertising')
     ads.finishLoadingAdvertisingForContent()
-    await ads.startLoadingAdvertising(vi.fn(async () => null))
+    const flow = ads.startLoadingAdvertising(bounds)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.native.show).toHaveBeenCalledWith(bounds)
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
+    await flow
     expect(ads.loadingAdFinished.value).toBe(true)
-    expect(mocks.initialize).not.toHaveBeenCalled()
   })
 
-  it('lets ready content interrupt a pending ad, but waits for native cleanup before entering the app', async () => {
+  it('gives a pending request time to load after content is ready', async () => {
     const loaded = deferred<void>()
-    const cleared = deferred<void>()
     mocks.native.load.mockReturnValueOnce(loaded.promise)
-    mocks.native.destroy.mockReturnValueOnce(cleared.promise)
-    const prepare = vi.fn(async () => bounds)
     const ads = await import('./loadingAdvertising')
-    const flow = ads.startLoadingAdvertising(prepare)
+    const flow = ads.startLoadingAdvertising(bounds)
     await vi.advanceTimersByTimeAsync(0)
     ads.finishLoadingAdvertisingForContent()
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(ads.loadingAdFinished.value).toBe(false)
-    expect(ads.loadingAdReserved.value).toBe(false)
-    cleared.resolve()
-    await flow
+    expect(mocks.native.destroy).not.toHaveBeenCalled()
     loaded.resolve()
     await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.native.show).toHaveBeenCalledWith(bounds)
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
+    await flow
     expect(ads.loadingAdFinished.value).toBe(true)
-    expect(prepare).not.toHaveBeenCalled()
-    expect(mocks.native.show).not.toHaveBeenCalled()
-    expect(mocks.native.load).toHaveBeenCalledTimes(1)
   })
 
-  it('prioritizes ready content while measuring a loaded ad and ignores late layout', async () => {
-    const layout = deferred<typeof bounds | null>()
+  it('bounds total waiting after content is ready and cleans up before entering', async () => {
+    const cleared = deferred<void>()
+    mocks.native.load.mockReturnValue(new Promise(() => {}))
     const ads = await import('./loadingAdvertising')
-    const flow = ads.startLoadingAdvertising(() => layout.promise)
+    const flow = ads.startLoadingAdvertising(bounds)
     await vi.advanceTimersByTimeAsync(0)
-    expect(ads.loadingAdReserved.value).toBe(true)
     ads.finishLoadingAdvertisingForContent()
+    // Repeated readiness notifications must not extend the deadline.
+    await vi.advanceTimersByTimeAsync(loadingAdsConfig.contentWaitMs - 1)
+    ads.finishLoadingAdvertisingForContent()
+    mocks.native.destroy.mockReturnValueOnce(cleared.promise)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(ads.loadingAdFinished.value).toBe(false)
+    cleared.resolve()
     await flow
-    layout.resolve(bounds)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(ads.loadingAdReserved.value).toBe(false)
+    expect(ads.loadingAdFinished.value).toBe(true)
     expect(mocks.native.show).not.toHaveBeenCalled()
-    expect(mocks.native.load).toHaveBeenCalledTimes(1)
   })
 
   it('never reserves space when all requests return no fill', async () => {
@@ -151,7 +192,7 @@ describe('loading ad waterfall', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.native.load).toHaveBeenCalledTimes(1)
     expect(mocks.native.load).toHaveBeenCalledWith({
-      provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6983290797'
+      provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6983290797', timeoutMs: loadingAdsConfig.attemptTimeoutMs
     })
     expect(mocks.native.show).toHaveBeenCalledWith(bounds)
     expect(ads.loadingAdVisible.value).toBe(true)
@@ -177,7 +218,7 @@ describe('loading ad waterfall', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.native.load).toHaveBeenCalledTimes(2)
     expect(mocks.native.load.mock.calls[1]?.[0]).toEqual({
-      provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5438364124'
+      provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5438364124', timeoutMs: loadingAdsConfig.attemptTimeoutMs
     })
     expect(mocks.native.destroy.mock.invocationCallOrder[0]).toBeLessThan(mocks.native.load.mock.invocationCallOrder[1]!)
     await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
@@ -234,9 +275,9 @@ describe('loading ad waterfall', () => {
     const flow = ads.startLoadingAdvertising(bounds)
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.native.load.mock.calls.map(([value]) => value)).toEqual([
-      { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6983290797' },
-      { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5438364124' },
-      { provider: 'appLovin', adUnitId: '34f6c522d7ed927a' }
+      { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6983290797', timeoutMs: loadingAdsConfig.attemptTimeoutMs },
+      { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5438364124', timeoutMs: loadingAdsConfig.attemptTimeoutMs },
+      { provider: 'appLovin', adUnitId: '34f6c522d7ed927a', timeoutMs: loadingAdsConfig.mrecTimeoutMs }
     ])
     await vi.advanceTimersByTimeAsync(loadingAdsConfig.displayMs)
     await flow
@@ -295,7 +336,7 @@ describe('loading ad waterfall', () => {
     const flow = ads.startLoadingAdvertising(bounds)
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.native.load).toHaveBeenCalledWith({
-      provider: 'admob', adUnitId: 'ca-app-pub-3940256099942544/2247696110'
+      provider: 'admob', adUnitId: 'ca-app-pub-3940256099942544/2247696110', timeoutMs: loadingAdsConfig.attemptTimeoutMs
     })
     ads.setLoadingAdVisible(false)
     expect(mocks.native.setVisible).toHaveBeenCalledWith({ visible: false })

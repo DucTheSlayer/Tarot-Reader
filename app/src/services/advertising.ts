@@ -8,6 +8,7 @@ import {
   normalizeBannerHeight
 } from './adPolicy'
 import { TarotAdMobUiProxy } from './tarotAdMobUiProxy'
+import { claimAdInteraction, fullscreenSessionBusy, legacyFullscreenBusy } from './adActivity'
 
 const ADMOB_ANDROID_TEST_IDS = {
   banner: 'ca-app-pub-3940256099942544/9214589741',
@@ -446,7 +447,9 @@ async function showPreparedInterstitial(): Promise<boolean> {
 }
 
 export async function showInterstitialAtNaturalBreak(): Promise<boolean> {
-  if (isWeb() || interstitialShowing || !isInterstitialCooldownComplete(lastFullscreenAdAt)) return false
+  if (isWeb() || fullscreenSessionBusy.value || legacyFullscreenBusy.value || interstitialShowing || !isInterstitialCooldownComplete(lastFullscreenAdAt)) return false
+  claimAdInteraction()
+  legacyFullscreenBusy.value = true
   interstitialShowing = true
   try {
     await initializeAdvertising()
@@ -462,6 +465,7 @@ export async function showInterstitialAtNaturalBreak(): Promise<boolean> {
     return false
   } finally {
     interstitialShowing = false
+    legacyFullscreenBusy.value = false
   }
 }
 
@@ -578,6 +582,16 @@ export async function showQaInterstitial(): Promise<boolean> {
 }
 
 export async function showRewardedAd(
+  onResult: (result: RewardedQaResult) => void
+): Promise<boolean> {
+  if (isWeb() || fullscreenSessionBusy.value || legacyFullscreenBusy.value) return false
+  claimAdInteraction()
+  legacyFullscreenBusy.value = true
+  try { return await performRewardedAd(onResult) }
+  finally { legacyFullscreenBusy.value = false }
+}
+
+async function performRewardedAd(
   onResult: (result: RewardedQaResult) => void
 ): Promise<boolean> {
   if (isWeb()) return false

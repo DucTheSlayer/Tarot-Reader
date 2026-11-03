@@ -2,6 +2,7 @@ import { readonly, ref } from 'vue'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { initializeAdProvider } from './advertising'
 import type { NativeAdBounds, NativeAdLoadInfo } from './nativeAdView'
+import { claimAdInteraction, fullscreenSessionBusy, legacyFullscreenBusy } from './adActivity'
 
 export type FullscreenNativeTemplate = 'video' | 'image'
 export type FullscreenAdUnit = { name: string; adUnitId: string } & (
@@ -35,6 +36,7 @@ export function createFullscreenAdSession(options: {
   showTimeoutMs: number
   onClosed?: () => void
 }) {
+  claimAdInteraction()
   const token = {}
   const controller = new AbortController()
   const phase = ref<'loading' | 'ready' | 'native' | 'interstitial' | 'finished'>('loading')
@@ -65,8 +67,9 @@ export function createFullscreenAdSession(options: {
 
   function preload(): Promise<FullscreenAdUnit | null> {
     if (loading) return loading
-    if (controller.signal.aborted || Capacitor.getPlatform() !== 'android' || (owner && owner !== token)) return Promise.resolve(null)
+    if (controller.signal.aborted || Capacitor.getPlatform() !== 'android' || legacyFullscreenBusy.value || (owner && owner !== token)) return Promise.resolve(null)
     owner = token
+    fullscreenSessionBusy.value = true
     startedAt = Date.now()
     loading = (async () => {
       let interstitialReset = false
@@ -121,7 +124,7 @@ export function createFullscreenAdSession(options: {
       await loading
       if (owner !== token) return
       await Promise.allSettled([native.destroy(), interstitial.destroy()])
-      if (owner === token) { fullscreenActive.value = false; owner = null }
+      if (owner === token) { fullscreenActive.value = false; fullscreenSessionBusy.value = false; owner = null }
     })()
     return disposal
   }

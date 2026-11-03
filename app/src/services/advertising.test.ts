@@ -69,6 +69,29 @@ beforeEach(() => {
 })
 
 describe('interstitial cache recovery', () => {
+  it('does not open SDK interstitial or rewarded over an app-owned fullscreen placement', async () => {
+    const ads = await import('./advertising')
+    const { fullscreenSessionBusy } = await import('./adActivity')
+    fullscreenSessionBusy.value = true
+    expect(await ads.showInterstitialAtNaturalBreak()).toBe(false)
+    expect(await ads.showRewardedAd(vi.fn())).toBe(false)
+    expect(mocks.sdk.Ads.ShowInterstitial).not.toHaveBeenCalled()
+    expect(mocks.sdk.Ads.ShowRewardedVideo).not.toHaveBeenCalled()
+  })
+
+  it('claims a rewarded tap before asynchronous readiness checks and releases a missed request', async () => {
+    const ads = await import('./advertising')
+    const activity = await import('./adActivity')
+    const version = activity.getAdRequestVersion()
+    mocks.max.isRewardedAdReady.mockResolvedValue({ ready: false })
+    const flow = ads.showRewardedAd(vi.fn())
+    expect(activity.getAdRequestVersion()).toBeGreaterThan(version)
+    expect(activity.legacyFullscreenBusy.value).toBe(true)
+    await vi.advanceTimersByTimeAsync(2_500)
+    expect(await flow).toBe(false)
+    expect(activity.legacyFullscreenBusy.value).toBe(false)
+  })
+
   it('retries a load the SDK resolves without a ready ad, independently of rewarded', async () => {
     mocks.max.isInterstitialReady.mockResolvedValue({ ready: false })
     const ads = await import('./advertising')

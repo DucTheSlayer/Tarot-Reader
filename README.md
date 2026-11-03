@@ -242,6 +242,8 @@ Chạy lại `npm run db:build`, ba lệnh `db:validate:*`, sau đó `npm run bu
 
 ## Tài liệu
 
+- [Quảng cáo sau 2 chạm, chọn tính năng và về Home](design-note/interaction-ads.md)
+- [Lật bài, đọc bài và quảng cáo trước chi tiết](design-note/reading-ads.md)
 - [Giao diện và controller quảng cáo toàn màn hình dùng chung](design-note/fullscreen-ads.md)
 - [Luồng hồ sơ cá nhân và native ad từng bước](design-note/profile.md)
 - [Tổng quan sản phẩm](design-note/overview.md)

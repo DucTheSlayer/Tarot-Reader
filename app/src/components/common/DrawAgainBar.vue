@@ -29,9 +29,10 @@ function drawAgain(): void {
 }
 
 function goBack(): void {
-  void runAfterNaturalBreak(async () => {
-    await router.push(props.backTo)
-  })
+  // Home navigation has its own interstitial in the router guard.
+  if (isNavigating.value) return
+  isNavigating.value = true
+  void router.push(props.backTo).finally(() => { isNavigating.value = false })
 }
 </script>
 

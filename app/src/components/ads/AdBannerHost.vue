@@ -13,6 +13,7 @@ import {
 } from '../../services/advertising'
 import { shouldShowBannerForPath } from '../../services/adPolicy'
 import { fullscreenAdActive } from '../../services/fullscreenAds'
+import { fullscreenSessionBusy, legacyFullscreenBusy } from '../../services/adActivity'
 import { cardDetailAdPending, cardDetailOpen, readingNativeReserved } from '../../services/readingAdState'
 
 const route = useRoute()
@@ -22,7 +23,7 @@ let disposed = false
 let appActive = true
 
 function updateBanner(): void {
-  if (appActive && !fullscreenAdActive.value && !cardDetailAdPending.value && !cardDetailOpen.value && !readingNativeReserved.value && shouldShowBannerForPath(route.path) && document.visibilityState !== 'hidden') {
+  if (appActive && !fullscreenAdActive.value && !fullscreenSessionBusy.value && !legacyFullscreenBusy.value && !cardDetailAdPending.value && !cardDetailOpen.value && !readingNativeReserved.value && shouldShowBannerForPath(route.path) && document.visibilityState !== 'hidden') {
     void showBannerAd()
   } else {
     void hideBannerAd()
@@ -30,7 +31,7 @@ function updateBanner(): void {
 }
 
 watch(
-  [() => route.path, fullscreenAdActive, cardDetailAdPending, cardDetailOpen, readingNativeReserved],
+  [() => route.path, fullscreenAdActive, fullscreenSessionBusy, legacyFullscreenBusy, cardDetailAdPending, cardDetailOpen, readingNativeReserved],
   updateBanner,
   { immediate: true }
 )
@@ -47,7 +48,7 @@ onMounted(() => {
       appActive = isActive
       // Android may report resume before the WebView visibility state updates.
       // Trust the native foreground event instead of hiding the banner again.
-      if (isActive && !fullscreenAdActive.value && !cardDetailAdPending.value && !cardDetailOpen.value && !readingNativeReserved.value && shouldShowBannerForPath(route.path)) void showBannerAd()
+      if (isActive && !fullscreenAdActive.value && !fullscreenSessionBusy.value && !legacyFullscreenBusy.value && !cardDetailAdPending.value && !cardDetailOpen.value && !readingNativeReserved.value && shouldShowBannerForPath(route.path)) void showBannerAd()
       else void hideBannerAd()
     }).then(listener => {
       if (disposed) void listener.remove()

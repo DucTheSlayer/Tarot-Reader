@@ -10,6 +10,7 @@ export const APP_LOCALES = [
   'de',
   'ja',
   'ko',
+  'zh-CN',
   'zh-TW'
 ] as const
 
@@ -28,7 +29,8 @@ export const PUBLISHED_LOCALES: readonly AppLocale[] = [
   'fr',
   'de',
   'ja',
-  'ko'
+  'ko',
+  'zh-CN'
 ]
 
 export interface LocaleOption {
@@ -39,6 +41,7 @@ export interface LocaleOption {
 
 export const LOCALE_OPTIONS: readonly LocaleOption[] = [
   { value: 'en', label: 'English' },
+  { value: 'zh-CN', label: '简体中文', englishLabel: 'Simplified Chinese' },
   { value: 'vi', label: 'Tiếng Việt', englishLabel: 'Vietnamese' },
   { value: 'es-419', label: 'Español (Latinoamérica)', englishLabel: 'Spanish' },
   { value: 'pt-BR', label: 'Português (Brasil)', englishLabel: 'Portuguese' },
@@ -66,6 +69,7 @@ export function normalizeSupportedLocale(value: string | null | undefined): AppL
   if (language === 'es') return 'es-419'
   if (language === 'pt') return 'pt-BR'
   if (language === 'zh' && (normalized.includes('tw') || normalized.includes('hant'))) return 'zh-TW'
+  if (language === 'zh') return 'zh-CN'
   return localeByNormalizedCode.get(language)
 }
 

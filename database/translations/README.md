@@ -8,6 +8,13 @@ After editing a card meaning, run `python database/scripts/build_meaning_migrati
 and `python database/scripts/build_database.py` from the repository root. The
 v9 migration updates both fresh and previously installed databases.
 
+Simplified Chinese (`zh-CN`, 简体中文) includes the interface, reading UI,
+78 Tarot cards, 12 zodiac profiles and all 36 period readings. Regenerate it
+with `python database/scripts/build_translations.py`, then rebuild the database.
+The generated v10 migration adds this pack to existing installations without
+changing other languages. Device codes `zh`, `zh-Hans` and `zh-SG` resolve to
+Simplified Chinese; users can also select it in onboarding or Settings.
+
 The expanded non-English meanings were drafted with translation assistance and
 spot-edited for terminology, tone, and obvious literal errors. A native-speaker
 editorial pass is still needed for publication-quality copy in every locale.

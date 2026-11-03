@@ -15,8 +15,8 @@ class ValidationSummary(TypedDict):
 
 
 def validate_database(connection: sqlite3.Connection, root: Path) -> ValidationSummary:
-    if connection.execute("PRAGMA user_version").fetchone()[0] != 9:
-        raise RuntimeError("Expected database version 9")
+    if connection.execute("PRAGMA user_version").fetchone()[0] != 10:
+        raise RuntimeError("Expected database version 10")
     translation_fields = {
         "card_translations": (78, ["name", "meaning", "advice", "yesNoMeaning"]),
         "zodiac_translations": (12, ["name", "dateRange", "rulingPlanet", "summary", "originStory", "traits", "strengths", "challenges", "compatibleSigns", "reflectionPrompt"]),
@@ -101,7 +101,7 @@ def validate_database(connection: sqlite3.Connection, root: Path) -> ValidationS
         ))
         if set(source) != set(compiled):
             raise RuntimeError(f"Tarot meaning IDs differ for {locale}")
-        min_length = 60 if locale in {"ja", "ko"} else 140
+        min_length = 60 if locale in {"ja", "ko", "zh-CN"} else 140
         if locale == "vi":
             min_length = 180
         for card_id, raw_payload in compiled.items():

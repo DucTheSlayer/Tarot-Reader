@@ -113,11 +113,8 @@ function goNext() {
 }
 
 function onSlideTap(i: number) {
-  if (i === activeIndex.value) {
-    void openCardDetails(cards.value[i], () => { detailIndex.value = i })
-  } else {
-    goTo(i)
-  }
+  goTo(i)
+  void openCardDetails(cards.value[i], () => { detailIndex.value = i })
 }
 
 function onScroll() {

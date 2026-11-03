@@ -14,6 +14,12 @@ export const loadingAdReserved = readonly(reserved)
 let flow: Promise<void> | null = null
 let controller: AbortController | null = null
 let bounds: LoadingAdBounds | null = null
+let contentWaitTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearContentWait(): void {
+  clearTimeout(contentWaitTimer)
+  contentWaitTimer = undefined
+}
 
 // Each attempt includes initialization as well as the ad request. Expired
 // initialization callbacks must never begin a late request after fallback.
@@ -62,12 +68,20 @@ export function setLoadingAdVisible(value: boolean): void {
 }
 
 export function finishLoadingAdvertisingForContent(): void {
-  // Only an acknowledged first frame commits the five-second display hold.
-  // Data readiness wins while initializing, loading, or attaching the view.
-  if (!visible.value) cancelLoadingAdvertising()
+  // Fast local data must not cancel the first ad request before it can finish.
+  // Keep one bounded startup opportunity, including provider initialization.
+  if (finished.value || visible.value || contentWaitTimer !== undefined) return
+  contentWaitTimer = setTimeout(() => {
+    contentWaitTimer = undefined
+    if (!visible.value) {
+      console.info('Loading advertising: startup wait budget exhausted; cancelling pending inventory.')
+      cancelLoadingAdvertising()
+    }
+  }, loadingAdsConfig.contentWaitMs)
 }
 
 export function cancelLoadingAdvertising(): void {
+  clearContentWait()
   // The flow clears the native view before releasing the loading screen.
   // Before a flow starts there is no native ad to clean up.
   if (controller) controller.abort()
@@ -96,6 +110,15 @@ export function startLoadingAdvertising(value: LoadingAdBounds | PrepareLoadingB
   controller = new AbortController()
   const signal = controller.signal
   flow = (async () => {
+    const providers = new Map<string, Promise<boolean>>()
+    function initialize(provider: 'admob' | 'appLovin'): Promise<boolean> {
+      let ready = providers.get(provider)
+      if (!ready) {
+        ready = attempt(() => initializeAdProvider(provider), signal, loadingAdsConfig.initializationTimeoutMs)
+        providers.set(provider, ready)
+      }
+      return ready
+    }
     // QA uses only Google's sample native inventory; production uses exactly
     // the three units from the sheet and never falls back to sample inventory.
     const units = adsQaEnabled
@@ -106,15 +129,23 @@ export function startLoadingAdvertising(value: LoadingAdBounds | PrepareLoadingB
         if (signal.aborted) break
         let loaded = false
         try {
+          // Cold-start initialization must not consume the inventory timeout.
+          // Reuse its outcome for units backed by the same provider.
+          console.info(`Loading ad ${unit.name}: initializing ${unit.provider}.`)
+          const ready = await initialize(unit.provider)
+          if (signal.aborted) break
+          if (!ready) throw new Error(`${unit.provider} is unavailable.`)
+          const timeoutMs = unit.provider === 'appLovin'
+            ? loadingAdsConfig.mrecTimeoutMs : loadingAdsConfig.attemptTimeoutMs
           await attempt(async (isCurrent) => {
-            const ready = await initializeAdProvider(unit.provider)
-            if (!isCurrent()) throw new Error('Loading advertising attempt expired.')
-            if (!ready) throw new Error(`${unit.provider} is unavailable.`)
-            await native.load({ provider: unit.provider, adUnitId: unit.adUnitId })
+            console.info(`Loading ad ${unit.name}: requesting inventory.`)
+            await native.load({ provider: unit.provider, adUnitId: unit.adUnitId, timeoutMs })
             if (!isCurrent()) throw new Error('Loading advertising attempt expired.')
             if (document.visibilityState === 'hidden') throw new Error('Loading screen is hidden.')
-          }, signal, loadingAdsConfig.attemptTimeoutMs)
+          }, signal, timeoutMs)
           loaded = true
+          // Successful inventory gets its own layout/first-frame budget.
+          clearContentWait()
           // Loading near the request deadline must still leave a separate
           // budget for the first visible frame, followed by the full hold.
           await attempt(async (isCurrent) => {
@@ -126,6 +157,8 @@ export function startLoadingAdvertising(value: LoadingAdBounds | PrepareLoadingB
           if (signal.aborted) break
           if (document.visibilityState === 'hidden') break
           visible.value = true
+          console.info(`Loading ad ${unit.name}: first frame visible; holding ${loadingAdsConfig.displayMs}ms.`)
+          clearContentWait()
           // Bound the additional launch delay; database loading continues in
           // parallel. The slot is removed before the Home banner is mounted.
           await holdAd(signal)
@@ -142,8 +175,10 @@ export function startLoadingAdvertising(value: LoadingAdBounds | PrepareLoadingB
         if (document.visibilityState === 'hidden') break
       }
     } finally {
+      clearContentWait()
       controller = null
       finished.value = true
+      console.info('Loading advertising finished; startup interstitial may now be shown.')
     }
   })()
   return flow

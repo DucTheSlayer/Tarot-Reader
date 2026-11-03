@@ -267,6 +267,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
               'daily__card--revealed': revealed,
               'daily__card--restored': restoredReveal
             }"
+            :disabled="flipping"
             :aria-label="revealed ? card.name : ui('Reveal today’s card')"
             @click="revealed ? openCardDetails(card) : revealCard()"
           >

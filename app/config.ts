@@ -79,7 +79,10 @@ export const loadingAdsConfig = {
     { name: 'MREC_Native', provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/5438364124' },
     { name: 'MREC_MAX', provider: 'appLovin', adUnitId: '34f6c522d7ed927a' }
   ],
-  attemptTimeoutMs: 4_000,
+  contentWaitMs: 20_000,
+  initializationTimeoutMs: 10_000,
+  attemptTimeoutMs: 8_000,
+  mrecTimeoutMs: 12_000,
   showTimeoutMs: 2_000,
   displayMs: 5_000
 } as const
@@ -116,4 +119,13 @@ export const readingAdsConfig = {
   detailUnits: profileCompletionAdsConfig.units,
   detailAttemptTimeoutMs: 2_000,
   detailMaxLoadingMs: 8_000
+} as const
+
+export const interactionAdsConfig = {
+  tapsPerAd: 2,
+  tapUnits: profileCompletionAdsConfig.units,
+  interstitialUnits: [profileCompletionAdsConfig.units[3]],
+  attemptTimeoutMs: 2_000,
+  maxLoadingMs: 8_000,
+  showTimeoutMs: 2_000
 } as const

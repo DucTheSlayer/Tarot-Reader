@@ -1,5 +1,8 @@
 .verify/
 *.apk
 
+# Private ALF SDK installation archives
+alf-app-sdk-*.tgz
+
 # Local asset exports
 /exports/

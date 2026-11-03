@@ -3,13 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { createReadingNativeAd } from '../../services/readingNative'
 import { fullscreenAdActive } from '../../services/fullscreenAds'
+import { fullscreenSessionBusy, legacyFullscreenBusy } from '../../services/adActivity'
 import { cardDetailAdPending, cardDetailOpen, readingNativeReserved } from '../../services/readingAdState'
 const ad = createReadingNativeAd()
 const props = defineProps<{ paused?: boolean }>()
 const host = ref<HTMLElement | null>(null)
 const reserved = ref(false)
 const loaded = ad.ready
-const suspended = computed(() => props.paused || fullscreenAdActive.value || cardDetailAdPending.value || cardDetailOpen.value || document.hidden)
+const suspended = computed(() => props.paused || fullscreenAdActive.value || fullscreenSessionBusy.value || legacyFullscreenBusy.value || cardDetailAdPending.value || cardDetailOpen.value || document.hidden)
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let busy = false

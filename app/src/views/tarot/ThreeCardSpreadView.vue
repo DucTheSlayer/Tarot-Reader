@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ui } from '../../i18n/reading'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { buildOpenQuestionSummary } from '../../data/spreadReadings'
 import { useCardSelection, type DrawMode } from '../../composables/useCardSelection'
 import { getCardsSnapshot } from '../../stores/cardStore'
@@ -12,7 +13,6 @@ import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
-import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
 import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
 import { openCardDetails } from '../../services/cardDetails'
 
@@ -20,10 +20,13 @@ function browserStorage(kind: 'sessionStorage' | 'localStorage'): Storage | unde
   try { return window[kind] } catch { return undefined }
 }
 const selection = useCardSelection(getCardsSnapshot(), 3, browserStorage('sessionStorage'))
+const { t } = useI18n()
+const readingBody = ref<HTMLElement | null>(null)
 const { snapshot, candidates, cards, phase: drawPhase } = selection
 // A saved reading must never bypass the question step on a fresh entry.
 const hasStarted = ref(false)
 const allRead = ref(false)
+const readyToRead = ref(false)
 const phase = computed(() => hasStarted.value ? drawPhase.value : 'initial')
 const root = ref<HTMLElement | null>(null)
 const question = ref(snapshot.value?.question ?? '')
@@ -69,12 +72,27 @@ function changeQuestion() {
   scrollToTop()
 }
 
+async function readCards() {
+  allRead.value = true
+  await nextTick()
+  readingBody.value?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+
 async function scrollToTop() {
   await nextTick()
   root.value?.querySelector('.screen-content')?.scrollTo({ top: 0 })
 }
 
 let revealTimer: ReturnType<typeof setTimeout> | undefined
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+watch(phase, value => {
+  clearTimeout(settleTimer)
+  readyToRead.value = false
+  if (value === 'result') {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) readyToRead.value = true
+    else settleTimer = setTimeout(() => { readyToRead.value = true }, 520)
+  }
+})
 watch(() => [phase.value, snapshot.value?.mode, snapshot.value?.revealed.length], () => {
   if (revealTimer) clearTimeout(revealTimer)
   if (phase.value !== 'revealing') return
@@ -92,7 +110,7 @@ watch(() => [phase.value, snapshot.value?.mode, snapshot.value?.revealed.length]
     if (next >= 0) selection.reveal(next)
   }, 650)
 }, { immediate: true })
-onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
+onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer); clearTimeout(settleTimer) })
 </script>
 
 <template>
@@ -111,12 +129,13 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
             :manual="snapshot.mode === 'manual'"
             @select="selection.select"
             @deselect="selection.deselect"
-            @detail="openCardDetails(cards[$event])"
+            @detail="readyToRead && openCardDetails(cards[$event])"
           />
           <template v-if="phase === 'result'">
-            <CardReadingPanel :key="cards.map(card => card.id).join(',')" :cards="cards" @all-read="allRead = true">
-              <template #default="{ card }"><CardResultItem :card="card" :show-image="false" /></template>
-            </CardReadingPanel>
+            <button v-if="readyToRead && !allRead" type="button" class="spread__read" @click="readCards">{{ t('readingAds.read') }}</button>
+            <div v-if="allRead" ref="readingBody" class="spread__cards">
+              <CardResultItem v-for="card in cards" :key="card.id" :card="card" :show-image="false" />
+            </div>
             <section v-if="allRead" class="spread__message reveal-item reveal-item--3">
               <p class="spread__message-eyebrow">{{ ui("Combined message") }}</p>
               <p class="spread__message-body">{{ combinedMessage }}</p>
@@ -156,7 +175,7 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
         </form>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd v-if="phase === 'result'" />
+    <ReadingNativeAd v-if="phase === 'result' && readyToRead" :key="cards.map(card => card.id).join(',')" />
   </main>
 </template>
 
@@ -164,6 +183,22 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
 .spread__idle {
   padding-bottom: var(--space-2);
 }
+
+.spread__read {
+  width: min(100%, 520px);
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #dfc27d, #f3deaa);
+  color: #2a1c30;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.spread__read:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+.spread__cards { scroll-margin-top: 16px; }
 
 .spread__reading { display: flex; flex-direction: column; align-items: center; gap: 24px; padding-bottom: 16px; }
 .screen__question { width: min(100%, 520px); margin: 0; padding-inline: 8px; text-align: center; color: #bdd5f0; font-family: var(--font-display); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }

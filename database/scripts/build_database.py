@@ -28,6 +28,7 @@ SEED_FILES = (
 POST_SEED_MIGRATION_FILES = (
     # The English card updates need the freshly seeded tarot_cards rows.
     ROOT / "database" / "migrations" / "009_refresh_card_meanings.sql",
+    ROOT / "database" / "migrations" / "010_add_simplified_chinese.sql",
 )
 SOURCE_DB = ROOT / "database" / "source" / "tarot_cardsSQLite.db"
 TEMP_DB = SOURCE_DB.with_name("tarot_cardsSQLite.tmp.db")

@@ -9,7 +9,7 @@ Quy tắc hiện hành ưu tiên phần này khi khác với ghi chép triển k
 - Loading, chọn ngôn ngữ, giới thiệu và Profile tải quảng cáo ẩn. Đang tải hoặc tất cả nguồn lỗi thì không có ô rỗng, viền, placeholder hoặc chiều cao dành cho ads.
 - Chỉ mở khung sau khi có creative và đo được vị trí hợp lệ: Native/MREC loading và onboarding 300×250, Native Profile 300×200, MAX MREC luôn 300×250.
 - Giữ waterfall tuần tự `MREC_Meta → MREC_Native → MREC_MAX`. Tải thành công thì dừng chuỗi, kể cả khi không thể hiển thị creative đó. Production không dùng ID test làm dự phòng.
-- Loading: nếu dữ liệu sẵn sàng trước khi SDK xác nhận lượt vẽ đầu tiên, hủy quảng cáo chưa hiện và dọn native rồi đi tiếp. Không chờ hết waterfall. Nếu quảng cáo đã hiện, giữ mốc 5 giây sau lượt vẽ đầu tiên; vào nền hoặc lỗi thì dọn sớm.
+- Loading (cập nhật 03/11/2026): khi dữ liệu sẵn sàng, chờ inventory tối đa 20 giây thay vì hủy ngay. Khởi tạo mỗi provider có ngân sách riêng 10 giây, dùng lại kết quả cho các ID cùng provider; không trừ thời gian khởi tạo vào lượt tải. AdMob native có 8 giây/ID, MAX MREC có 12 giây; truyền cùng timeout xuống native bridge. Khi đã nhận creative, dừng giới hạn chờ inventory và dành riêng tối đa 2 giây để gắn/vẽ, rồi giữ 5 giây từ lượt vẽ đầu tiên. Hết ngân sách, no-fill toàn bộ hoặc vào nền/lỗi thì dọn và đi tiếp. Inter startup chỉ thử sau khi bước này đã dọn xong.
 - Sau khi native loading được dọn và dữ liệu sẵn sàng, thử Inter startup đã cache đúng một lần. Chưa sẵn sàng thì đi tiếp, không bật bù; nội dung màn kế tiếp chỉ mount sau khi Inter đóng. App Open không tự chạy ở startup.
 - Ngôn ngữ và giới thiệu có session riêng; ba slide giới thiệu giữ chung một creative. Profile giữ cùng session qua bốn bước và Back. Khi đang nhập hoặc viewport thiếu chỗ, ẩn creative và thu khung; kiểm tra lại vị trí trước khi hiện lại.
 - Banner chỉ dành chiều cao sau khi SDK tải xong và lệnh hiển thị thành công; giữ backoff 30/60/120 giây khi lỗi. Các route Profile không hiện banner.
@@ -199,6 +199,22 @@ Hai ID AdMob chưa trả creative trong lượt này; không phải bằng chứ
 - Trong lượt kiểm tra mới, Inter MAX startup đã xuất hiện trên thiết bị. Native Video mẫu đã phát bằng renderer thật sau bản sửa viewport; chưa kiểm tra tự động toàn bộ vòng đời Inter startup.
 
 Tài liệu tích hợp: [Google NativeAdView](https://developers.google.com/admob/android/native/advanced), [Meta qua AdMob](https://developers.google.com/admob/android/mediation/meta), [MAX MREC](https://developers.applovin.com/en/max/android/ad-formats/banner-and-mrec-ads/).
+
+## Quảng cáo khi đọc Tarot — 27/10/2026
+
+- Áp dụng cho Daily, Yes/No, Love, Money, Yearly và trải bài 3 lá. Mỗi lá được lật trước, bấm **Đọc lá bài** mới hiện lời giải; phần tổng hợp nhiều lá chỉ hiện sau khi đã đọc từng lá. Ba lá nhận thêm bằng Rewarded trong Daily cũng có bước lật và đọc riêng.
+- Dưới nội dung là native nhỏ 300×200: `Native_video 8313347043 → Native_image 6065050085`. Giữ một creative trong cùng lượt đọc, không tải lại khi đổi lá hoặc đóng chi tiết. Khi không có quảng cáo hoặc không đủ không gian, thu khung để tiếp tục đọc.
+- Bấm xem chi tiết từ lá bài/nút chi tiết hoặc thư viện sẽ thử một quảng cáo toàn màn hình theo chuỗi đã chốt: `Native_video → Native_image → Inter_image → MAX`. Chuỗi dừng ở nguồn đầu tiên có quảng cáo; không hiển thị cả bốn quảng cáo liên tiếp.
+- Đóng quảng cáo mới mở chi tiết. **Nếu tất cả nguồn lỗi hoặc không có quảng cáo, vẫn mở chi tiết để đọc**, theo lựa chọn của người dùng. Chặn bấm lặp và hủy yêu cầu khi rời màn, tránh mở chi tiết từ callback đến muộn.
+- Đã bỏ Inter tự chạy ngay sau lật bài ở các màn dùng luồng mới. Các vị trí Inter ở điểm ngắt khác giữ quy tắc hiện có. Native nhỏ và banner tạm ẩn khi quảng cáo toàn màn hình hoặc chi tiết đang mở.
+- Chi tiết triển khai, giới hạn kiểm chứng và bản APK: [reading-ads.md](reading-ads.md).
+
+## Quảng cáo theo thao tác — 30/10/2026
+
+- Sau mỗi 2 lần bấm nút/mục trong nội dung Tarot/Zodiac: `Native_video → Native_image → Inter_image → Inter MAX` toàn màn hình.
+- Chọn tính năng hoặc trở về Home: Inter MAX, áp dụng cả Back Android và history Back. Các vị trí này không chịu cooldown 60 giây của inter tại điểm ngắt cũ.
+- Một thao tác chỉ có một lượt quảng cáo; ưu tiên vị trí riêng (tính năng/Home/chi tiết/rewarded). No-fill vẫn tiếp tục, không chồng thêm quảng cáo 2 chạm.
+- Quy tắc đếm, điều hướng, hủy và kiểm chứng: [interaction-ads.md](interaction-ads.md).
 
 ## Kiểm tra khi triển khai
 

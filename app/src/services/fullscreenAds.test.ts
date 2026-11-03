@@ -223,4 +223,22 @@ describe('reusable full-screen advertising waterfall', () => {
     expect(mocks.inter.preload).not.toHaveBeenCalled()
     expect(mocks.native.destroy).not.toHaveBeenCalled()
   })
+  it('reserves the renderer throughout loading and releases it after disposal', async () => {
+    const { fullscreenSessionBusy } = await import('./adActivity')
+    const session = await create()
+    await session.preload()
+    expect(fullscreenSessionBusy.value).toBe(true)
+    await session.dispose()
+    expect(fullscreenSessionBusy.value).toBe(false)
+  })
+  it('skips a competing rewarded/SDK placement without destroying its inventory', async () => {
+    const { legacyFullscreenBusy, fullscreenSessionBusy } = await import('./adActivity')
+    legacyFullscreenBusy.value = true
+    const session = await create()
+    expect(await session.show()).toBe(false)
+    expect(mocks.native.load).not.toHaveBeenCalled()
+    expect(mocks.inter.preload).not.toHaveBeenCalled()
+    expect(mocks.native.destroy).not.toHaveBeenCalled()
+    expect(fullscreenSessionBusy.value).toBe(false)
+  })
 })

@@ -1,0 +1,72 @@
+{
+  "onboarding": {
+    "title": "静下心来，读懂塔罗",
+    "guideTitle": "快速指南",
+    "intro": "按自己的节奏探索塔罗与星座，无需账号，也可离线使用。",
+    "stepsTitle": "三步开始探索",
+    "chooseTitle": "选择方向",
+    "chooseBody": "开始塔罗解读，或探索你的星座。",
+    "drawTitle": "专注并抽牌",
+    "drawBody": "在心中想好问题，然后翻开一张牌或整个牌阵。",
+    "readTitle": "阅读与思考",
+    "readBody": "轻点已翻开的牌查看含义。在年度塔罗中滑动，浏览五个主题。",
+    "tip": "第一次使用？可以先从每日一牌开始，获得一个清晰的思考方向。",
+    "note": "解读仅供自我思考。是否观看激励广告，由你决定。",
+    "start": "开始探索"
+  },
+  "nav": { "label": "主导航", "tarot": "塔罗", "zodiac": "星座", "settings": "设置" },
+  "common": { "back": "返回", "explore": "探索", "drawAgain": "重新抽牌", "changeQuestion": "更换问题" },
+  "tarotHome": {
+    "library": "探索78张塔罗牌",
+    "daily": "每日一牌", "yesNo": "是或否", "love": "爱情塔罗",
+    "money": "财富塔罗", "yearly": "年度塔罗", "spread": "三张牌阵"
+  },
+  "zodiacHome": {
+    "eyebrow": "星空指引", "subtitle": "选择你的星空之旅",
+    "origin": "星座起源", "originDescription": "了解十二星座背后的故事",
+    "originKicker": "十二星座", "horoscope": "星座运势",
+    "horoscopeDescription": "每日、每周与年度解读", "horoscopeKicker": "每日 · 每周 · 年度"
+  },
+  "period": { "label": "运势周期", "day": "每日", "week": "每周", "year": "年度" },
+  "settings": {
+    "subtitle": "打造属于你的空间",
+    "language": "语言", "languageDescription": "选择应用语言。更改会立即生效，并保存在此设备上。",
+    "selected": "已选择", "saved": "语言已更新",
+    "translationTitle": "语言与解读内容",
+    "translationDescription": "列表中的每种语言均包含菜单、78张塔罗牌、12个星座介绍，以及每日、每周和年度解读。图片中的文字仍为英文。解读仅供思考与娱乐。",
+    "offline": "语言设置支持离线使用，无需账号。"
+  },
+  "adsQa": {
+    "title": "广告测试", "settingsLabel": "测试广告",
+    "description": "分别加载各类广告，再检查它们在应用中的展示位置。",
+    "platform": "平台", "ready": "已就绪", "unavailable": "不可用",
+    "devOnly": "此页面仅在开发模式下可用。",
+    "androidNote": "浏览器仅展示布局预览。请安装调试版APK以加载原生测试广告。",
+    "testNotice": "当前使用Google演示广告位。请仅与标有测试广告的内容互动。",
+    "controls": "广告测试操作", "banner": "横幅广告",
+    "bannerDescription": "测试底部常驻横幅及其预留空间。",
+    "interstitial": "插屏广告", "interstitialDescription": "加载并打开全屏测试广告，不跳转页面。",
+    "rewarded": "激励广告", "rewardedDescription": "使用演示视频测试获取奖励和跳过回调。",
+    "appOpen": "开屏广告", "appOpenDescription": "测试老用户冷启动后展示的全屏广告。",
+    "native": "原生广告", "nativeDescription": "将原生测试广告素材加载到应用内卡片中。",
+    "show": "显示", "hide": "隐藏", "load": "加载测试卡片", "loadAndShow": "加载并显示",
+    "open": "打开", "adLabel": "测试广告", "webBanner": "横幅布局预览",
+    "status": { "idle": "未测试", "loading": "加载中…", "shown": "已显示", "hidden": "已隐藏", "failed": "暂不可用", "rewarded": "已获得奖励", "skipped": "已跳过", "preview": "网页预览" }
+  },
+  "database": {
+    "errorTitle": "无法打开神秘牌库", "retry": "重试",
+    "loadingTitle": "正在打开神秘牌库", "loadingDescription": "正在准备78张塔罗牌与12个星座…"
+  },
+  "adDisplay": { "advertisement": "广告", "close": "关闭广告" },
+  "readingAds": { "read": "解读牌面", "detail": "牌面详情", "detailWithAd": "观看广告以查看详情", "preparing": "正在准备广告…", "closeDetail": "关闭牌面详情", "chooseCard": "选择要解读的牌", "cardNumber": "第{number}张牌", "flipCard": "翻开第{number}张牌", "flipFirst": "请先翻开这张牌" },
+  "profile": {
+    "title": "个人资料", "settingUpTitle": "正在设置个人资料", "settingUpBody": "请稍等，你的空间即将准备就绪。",
+    "nameTitle": "该怎么称呼你？", "nameBody": "选择你想在这里使用的名字。", "nameLabel": "名字", "namePlaceholder": "你的名字",
+    "birthDateTitle": "你的生日是哪天？", "birthDateBody": "将出生日期添加到个人资料中，之后可以修改。", "birthDateLabel": "出生日期",
+    "birthTimeTitle": "你在几点出生？", "birthTimeBody": "如果知道，可以填写出生时间；也可以跳过。", "birthTimeLabel": "出生时间",
+    "genderTitle": "你的性别是？", "genderBody": "选择适合你的选项，或跳过这一步。", "genderLabel": "性别",
+    "female": "女", "male": "男", "other": "其他", "undisclosed": "不愿透露",
+    "next": "下一步", "save": "保存资料", "skip": "暂时跳过", "unknownTime": "不清楚，跳过",
+    "localOnly": "个人资料仅保存在此设备上。", "invalidDate": "请选择1900年至今天之间的有效日期。", "invalidTime": "请选择有效时间。"
+  }
+}
