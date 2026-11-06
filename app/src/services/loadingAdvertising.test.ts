@@ -16,7 +16,7 @@ vi.mock('@capacitor/core', () => ({
   registerPlugin: () => mocks.native
 }))
 vi.mock('./advertising', () => ({
-  get adsQaEnabled() { return mocks.qa },
+  get testAdsEnabled() { return mocks.qa },
   initializeAdProvider: mocks.initialize
 }))
 

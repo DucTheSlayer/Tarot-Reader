@@ -1,11 +1,11 @@
 import { readonly, ref } from 'vue'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { readingAdsConfig } from '../../config'
-import { adsQaEnabled, initializeAdProvider } from './advertising'
+import { testAdsEnabled, initializeAdProvider } from './advertising'
 import type { NativeAdBounds, NativeAdLoadInfo } from './nativeAdView'
 
 interface ReadingNativeBridge {
-  load(options: { provider: 'admob'; adUnitId: string; theme: 'profile'; timeoutMs: number }): Promise<NativeAdLoadInfo>
+  load(options: { provider: 'admob' | 'appLovin'; adUnitId: string; theme: 'profile'; timeoutMs: number }): Promise<NativeAdLoadInfo>
   show(bounds: NativeAdBounds): Promise<void>
   updateBounds(bounds: NativeAdBounds): Promise<void>
   setVisible(options: { visible: boolean }): Promise<void>
@@ -18,6 +18,8 @@ let tail: Promise<void> = Promise.resolve()
 export function createReadingNativeAd() {
   const controller = new AbortController()
   const ready = ref(false)
+  // AdMob native renders compact (300×200); the MAX MREC fallback is 300×250.
+  const slotHeight = ref(200)
   let loading: Promise<boolean> | null = null
   let disposal: Promise<void> | null = null
   let release: (() => void) | undefined
@@ -47,26 +49,30 @@ export function createReadingNativeAd() {
       await previous
       if (controller.signal.aborted) { release?.(); return false }
       owned = true
-      const units = adsQaEnabled
+      const units = testAdsEnabled
         ? [{ provider: 'admob' as const, adUnitId: 'ca-app-pub-3940256099942544/1044960115' }]
-        : readingAdsConfig.nativeUnits
+        : readingAdsConfig.nativeUnits as readonly { provider: 'admob' | 'appLovin'; adUnitId: string }[]
       for (const unit of units) {
         if (controller.signal.aborted) break
+        const timeoutMs = unit.provider === 'appLovin' ? readingAdsConfig.mrecTimeoutMs : readingAdsConfig.nativeTimeoutMs
         try {
           await bounded(async current => {
-            const initialized = await initializeAdProvider('admob')
+            const initialized = await initializeAdProvider(unit.provider)
             if (!initialized || !current()) throw new Error('Reading native provider unavailable.')
-            const metadata = await native.load({ ...unit, theme: 'profile', timeoutMs: readingAdsConfig.nativeTimeoutMs })
+            const metadata = await native.load({ ...unit, theme: 'profile', timeoutMs })
             if (!current()) throw new Error('Reading native request expired.')
-            console.info('Reading native ready.', metadata)
-          }, readingAdsConfig.nativeTimeoutMs)
+            console.info(`Reading native ready (${unit.provider} ${unit.adUnitId}).`, metadata)
+          }, timeoutMs)
           if (controller.signal.aborted) break
+          slotHeight.value = unit.provider === 'appLovin' ? 250 : 200
           ready.value = true
           return true
-        } catch {
+        } catch (error) {
+          console.info(`Reading native miss (${unit.adUnitId}).`, error instanceof Error ? error.message : error)
           await native.destroy().catch(() => {})
         }
       }
+      console.info('Reading native: every unit missed; banner stays.')
       return false
     })()
     return loading
@@ -104,5 +110,5 @@ export function createReadingNativeAd() {
     })()
     return disposal
   }
-  return { ready: readonly(ready), start, show, updateBounds, setVisible, dispose }
+  return { ready: readonly(ready), slotHeight: readonly(slotHeight), start, show, updateBounds, setVisible, dispose }
 }

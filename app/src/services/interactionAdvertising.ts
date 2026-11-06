@@ -2,7 +2,7 @@ import { shallowReadonly, shallowRef } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import type { Router } from 'vue-router'
 import { interactionAdsConfig } from '../../config'
-import { adsQaEnabled, recordStartupInterstitialClosed } from './advertising'
+import { testAdsEnabled, recordStartupInterstitialClosed, isFrequencyAdCooldownComplete } from './advertising'
 import { fullscreenSessionBusy, getAdRequestVersion, legacyFullscreenBusy } from './adActivity'
 import { createFullscreenAdSession, type FullscreenAdSession } from './fullscreenAds'
 import { cardDetailAdPending, cardDetailOpen } from './readingAdState'
@@ -27,11 +27,11 @@ function canStart(): boolean {
 
 // The result controls navigation, not fill: no inventory still continues.
 async function showPlacement(placement: InteractionPlacement): Promise<boolean> {
-  if (request || !canStart()) return true
+  if (request || !canStart() || !isFrequencyAdCooldownComplete(interactionAdsConfig.cooldownMs)) return true
   const ad = createFullscreenAdSession({
     ...interactionAdsConfig,
     units: placement === 'two-taps' ? interactionAdsConfig.tapUnits : interactionAdsConfig.interstitialUnits,
-    qa: adsQaEnabled,
+    qa: testAdsEnabled,
     onClosed: recordStartupInterstitialClosed
   })
   const current = { ad, cancelled: false }

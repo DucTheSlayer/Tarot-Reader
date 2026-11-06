@@ -3,9 +3,12 @@ import { ref } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { interactionAdsConfig } from '../../config'
 
-const mocks = vi.hoisted(() => ({ platform: 'android', create: vi.fn(), startupFinished: true }))
+const mocks = vi.hoisted(() => ({ platform: 'android', create: vi.fn(), startupFinished: true, cooldownDone: true, cooldownArg: 0 }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => mocks.platform } }))
-vi.mock('./advertising', () => ({ adsQaEnabled: false, recordStartupInterstitialClosed: vi.fn() }))
+vi.mock('./advertising', () => ({
+  testAdsEnabled: false, recordStartupInterstitialClosed: vi.fn(),
+  isFrequencyAdCooldownComplete: (ms: number) => { mocks.cooldownArg = ms; return mocks.cooldownDone }
+}))
 vi.mock('./startupInterstitial', () => ({ startupInterstitialFinished: { get value() { return mocks.startupFinished } } }))
 vi.mock('./fullscreenAds', () => ({ createFullscreenAdSession: mocks.create }))
 
@@ -55,7 +58,7 @@ async function install(path = '/tarot') {
 
 beforeEach(async () => {
   vi.resetModules(); vi.resetAllMocks(); vi.useFakeTimers()
-  listeners.clear(); visible = 'visible'; mocks.platform = 'android'; mocks.startupFinished = true
+  listeners.clear(); visible = 'visible'; mocks.platform = 'android'; mocks.startupFinished = true; mocks.cooldownDone = true
   vi.stubGlobal('Element', Control)
   vi.stubGlobal('document', {
     get visibilityState() { return visible },
@@ -77,6 +80,18 @@ beforeEach(async () => {
 afterEach(() => { stop?.(); stop = undefined; vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('interaction advertising', () => {
+  it('skips tap, feature and Home ads inside the shared fullscreen cooldown but keeps navigating', async () => {
+    mocks.cooldownDone = false
+    await install('/tarot')
+    emitClick(); emitClick()
+    await vi.advanceTimersByTimeAsync(0)
+    await router.push('/tarot/love')
+    await router.push('/tarot')
+    expect(router.currentRoute.value.path).toBe('/tarot')
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.cooldownArg).toBe(interactionAdsConfig.cooldownMs)
+  })
+
   it('attempts the waterfall on the second actionable tap and starts a fresh pair after close', async () => {
     await install('/tarot/daily')
     emitClick(); await vi.advanceTimersByTimeAsync(0)

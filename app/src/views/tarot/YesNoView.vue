@@ -143,12 +143,12 @@ function clearQuestion() {
               class="yesno__clear"
               @click="clearQuestion"
             >{{ ui("Clear question") }}</button>
-            <PrimaryButton @click="startDraw">{{ ui("Draw Card") }}</PrimaryButton>
+            <PrimaryButton icon="card" @click="startDraw">{{ ui("Draw Card") }}</PrimaryButton>
           </div>
         </div>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd v-if="phase === 'result'" />
+    <ReadingNativeAd :paused="phase === 'drawing'" />
   </main>
 </template>
 

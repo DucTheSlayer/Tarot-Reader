@@ -10,6 +10,7 @@ import CardDetailAdHost from './components/ads/CardDetailAdHost.vue'
 import InteractionAdHost from './components/ads/InteractionAdHost.vue'
 import { interactionAd } from './services/interactionAdvertising'
 import { readingNativeReserved } from './services/readingAdState'
+import { markCompanySdkFirstScreenShown } from './services/companySdk'
 import {
   cancelLoadingAdvertising,
   finishLoadingAdvertisingForContent,
@@ -66,6 +67,7 @@ function stopProgressTimer() {
 
 watch([isReady, hasError], ([ready, error]) => {
   stopProgressTimer()
+  if (ready && !error) markCompanySdkFirstScreenShown()
   if (ready || error) return
 
   loadingProgress.value = 8

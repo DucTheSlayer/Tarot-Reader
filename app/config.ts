@@ -1,20 +1,33 @@
 import type { Config } from '@alf/app-sdk'
 
-const adsQaMode = import.meta.env.DEV || import.meta.env.VITE_ADS_QA === 'true'
+// App development/QA screens are independent of the SDK's ad inventory mode.
+const developmentMode = import.meta.env.DEV || import.meta.env.VITE_ADS_QA === 'true'
 
 export const config: Config = {
   settings: {
-    dev: adsQaMode,
+    dev: developmentMode,
+    // Single source for SDK ads AND the app-owned native ad bridges.
+    testAds: false,
+    // SDK 3.0 guide: staged background ads start after the first content screen.
+    // Startup-native and its one-shot interstitial keep their own launch flow.
+    adsPerformance: {
+      legacy: false,
+      startupAnchor: 'firstScreen',
+      nativeShowGapMs: 300,
+      screenSettleMs: 150,
+      afterFullscreenMs: 1_000,
+      maxConcurrentLoads: 2,
+      refillDelayMs: 800,
+    },
     isGame: false,
     isApp: true,
     appName: 'Tarot Zodiac Pocket Zone',
     appVersion: '1.0',
-    environment: adsQaMode ? 'dev' : 'production',
-    hasChooseLanguageScreen: false,
-    hasOnboardingScreen: false,
+    environment: developmentMode ? 'dev' : 'production',
     hasSettingsScreen: true,
     hasGameplayScreen: false,
     defaultLocale: 'vi',
+    defaultFont: 'Inter Variable',
   },
   keys: {
     applovin: {
@@ -71,6 +84,20 @@ export const config: Config = {
   },
 }
 
+// App-owned background preloads use the SDK 3.0 startup clock, not new timers.
+// Startup native + its one-shot interstitial keep their dedicated launch flow.
+export const startupAdsSchedule = {
+  bannerMs: 2_500,
+  interstitialMs: 5_000,
+  rewardedMs: 5_000,
+} as const
+
+// "Mở app (inter 15s)": after loading, an inter still loading may keep the
+// launch screen until 15 s after app open. Ready → show; miss/timeout → enter.
+export const startupInterstitialConfig = {
+  waitMs: 15_000
+} as const
+
 // The sheet's MREC_Meta column is an AdMob ad unit: request it through
 // AdMob mediation, rather than treating it as a direct Meta placement ID.
 export const loadingAdsConfig = {
@@ -112,9 +139,13 @@ export const profileCompletionAdsConfig = {
 export const readingAdsConfig = {
   nativeUnits: [
     { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/8313347043' },
-    { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6065050085' }
+    { provider: 'admob', adUnitId: 'ca-app-pub-8467610367562059/6065050085' },
+    // Last resort when AdMob has no inventory (or rejects the app): MAX MREC,
+    // the loading screen's ID. It needs a 300×250 slot instead of 300×200.
+    { provider: 'appLovin', adUnitId: '34f6c522d7ed927a' }
   ],
   nativeTimeoutMs: 6_000,
+  mrecTimeoutMs: 12_000,
   showTimeoutMs: 2_000,
   detailUnits: profileCompletionAdsConfig.units,
   detailAttemptTimeoutMs: 2_000,
@@ -123,6 +154,8 @@ export const readingAdsConfig = {
 
 export const interactionAdsConfig = {
   tapsPerAd: 2,
+  // Shared rest after any fullscreen ad closes; the action continues without an ad.
+  cooldownMs: 30_000,
   tapUnits: profileCompletionAdsConfig.units,
   interstitialUnits: [profileCompletionAdsConfig.units[3]],
   attemptTimeoutMs: 2_000,

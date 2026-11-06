@@ -3,12 +3,17 @@ import 'vue'
 
 const mocks = vi.hoisted(() => ({
   config: {
-    settings: { dev: false },
+    settings: {
+      dev: false,
+      testAds: undefined as boolean | undefined,
+      adsPerformance: { legacy: false, startupAnchor: 'admob', maxConcurrentLoads: 2 }
+    },
     keys: {
       admob: { android: { banner: 'ca-app-pub-8467610367562059/1817413428' } },
       applovin: { android: { banner: 'a9dd9b0347f7faa4', interstitial: 'ce264f1335f42a81', rewarded: 'd5b8923b3904d789' } }
     }
   },
+  companyInit: vi.fn(),
   native: {
     createBanner: vi.fn(), showBanner: vi.fn(), hideBanner: vi.fn(), destroyBanner: vi.fn(),
     getBannerHeight: vi.fn(), getBannerState: vi.fn(), createMaxBanner: vi.fn(), showMaxBanner: vi.fn(),
@@ -20,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     Config: { set: vi.fn(), get: vi.fn() },
     Analytics: { init: vi.fn() },
     Ads: {
+      SetPerformanceOptions: vi.fn(), NotifyScreenChange: vi.fn(), WhenStartupStage: vi.fn(), WhenAdMobReady: vi.fn(),
       init: vi.fn(), initAdMob: vi.fn(), LoadBannerAd: vi.fn(), ShowBannerAd: vi.fn(),
       LoadInterstitial: vi.fn(), ShowInterstitial: vi.fn(),
       LoadRewardedVideo: vi.fn(), ShowRewardedVideo: vi.fn()
@@ -28,9 +34,16 @@ const mocks = vi.hoisted(() => ({
   max: { isInterstitialReady: vi.fn(), isRewardedAdReady: vi.fn() }
 }))
 
-vi.mock('../../config', () => ({ config: mocks.config }))
+vi.mock('../../config', () => ({
+  config: mocks.config,
+  startupAdsSchedule: { bannerMs: 2_500, interstitialMs: 5_000, rewardedMs: 5_000 }
+}))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' } }))
 vi.mock('@alf/app-sdk', () => ({ ALF: { Instance: mocks.sdk }, ALFAdMob: {}, ALFAppLovinMAX: mocks.max }))
+vi.mock('./companySdk', () => ({
+  prepareCompanySdk: mocks.sdk.initControllers,
+  initializeCompanySdk: mocks.companyInit
+}))
 vi.mock('./tarotAdMobUiProxy', () => ({ TarotAdMobUiProxy: mocks.native }))
 
 function deferred<T>() {
@@ -43,6 +56,7 @@ beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
   mocks.config.settings.dev = false
+  mocks.config.settings.testAds = undefined
   vi.useFakeTimers()
   vi.stubGlobal('document', { visibilityState: 'visible' })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -50,6 +64,12 @@ beforeEach(() => {
   mocks.sdk.initControllers.mockResolvedValue(undefined)
   mocks.sdk.Ads.init.mockResolvedValue(undefined)
   mocks.sdk.Ads.initAdMob.mockResolvedValue(undefined)
+  mocks.sdk.Ads.WhenAdMobReady.mockResolvedValue(true)
+  mocks.companyInit.mockImplementation(async () => {
+    await Promise.all([mocks.sdk.Ads.initAdMob(), mocks.sdk.Ads.init()])
+    return { admob: 'ok', applovin: 'ok', appsflyer: 'pending', timings: {} }
+  })
+  mocks.sdk.Ads.WhenStartupStage.mockResolvedValue(undefined)
   mocks.sdk.Analytics.init.mockResolvedValue(undefined)
   mocks.sdk.Ads.LoadInterstitial.mockResolvedValue(undefined)
   mocks.sdk.Ads.ShowInterstitial.mockResolvedValue(undefined)
@@ -66,6 +86,99 @@ beforeEach(() => {
   }
   mocks.max.isInterstitialReady.mockResolvedValue({ ready: true })
   mocks.max.isRewardedAdReady.mockResolvedValue({ ready: true })
+})
+
+describe('SDK test-ads flag and app QA flag', () => {
+  it('waits for the SDK banner stage and shares one request across preload/show', async () => {
+    const stage = deferred<void>()
+    mocks.sdk.Ads.WhenStartupStage.mockReturnValue(stage.promise)
+    const ads = await import('./advertising')
+    const preload = ads.preloadBannerAd()
+    const show = ads.showBannerAd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.WhenStartupStage).toHaveBeenCalledExactlyOnceWith(2_500)
+    expect(mocks.native.createBanner).not.toHaveBeenCalled()
+    stage.resolve()
+    await Promise.all([preload, show])
+    expect(mocks.native.createBanner).toHaveBeenCalledOnce()
+    expect(mocks.sdk.Ads.WhenStartupStage).toHaveBeenCalledOnce()
+  })
+
+  it('waits for the SDK background interstitial stage without queuing duplicate loads', async () => {
+    const stage = deferred<void>()
+    mocks.sdk.Ads.WhenStartupStage.mockReturnValue(stage.promise)
+    const ads = await import('./advertising')
+    ads.warmInterstitialAd()
+    ads.warmInterstitialAd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.WhenStartupStage).toHaveBeenCalledExactlyOnceWith(5_000)
+    expect(mocks.sdk.Ads.LoadInterstitial).not.toHaveBeenCalled()
+    stage.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.LoadInterstitial).toHaveBeenCalledOnce()
+  })
+
+  it('waits for the SDK rewarded stage without queuing duplicate loads', async () => {
+    const stage = deferred<void>()
+    mocks.sdk.Ads.WhenStartupStage.mockReturnValue(stage.promise)
+    const ads = await import('./advertising')
+    ads.warmRewardedAd()
+    ads.warmRewardedAd()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.WhenStartupStage).toHaveBeenCalledExactlyOnceWith(5_000)
+    expect(mocks.sdk.Ads.LoadRewardedVideo).not.toHaveBeenCalled()
+    stage.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.sdk.Ads.LoadRewardedVideo).toHaveBeenCalledOnce()
+  })
+
+  it('shares unified SDK initialization between concurrent ad providers', async () => {
+    const ads = await import('./advertising')
+    await Promise.all([ads.initializeAdvertising(), ads.initializeAdProvider('admob'), ads.initializeAdProvider('appLovin')])
+    expect(mocks.companyInit).toHaveBeenCalledOnce()
+    expect(mocks.sdk.initControllers).toHaveBeenCalledOnce()
+    expect(mocks.sdk.Ads.SetPerformanceOptions).not.toHaveBeenCalled()
+    expect(mocks.sdk.Config.set).not.toHaveBeenCalled()
+    expect(mocks.sdk.Analytics.init).not.toHaveBeenCalled()
+  })
+
+  it('reports Vue route rendering to the SDK scheduler without starting or duplicating initialization', async () => {
+    const ads = await import('./advertising')
+    const render = Promise.resolve()
+    ads.notifyAdvertisingScreenChange(render)
+    expect(mocks.sdk.initControllers).not.toHaveBeenCalled()
+    expect(mocks.sdk.Ads.NotifyScreenChange).not.toHaveBeenCalled()
+    await ads.initializeAdvertising()
+    ads.notifyAdvertisingScreenChange(render)
+    expect(mocks.sdk.Ads.NotifyScreenChange).toHaveBeenCalledExactlyOnceWith(render)
+    expect(mocks.sdk.initControllers).toHaveBeenCalledOnce()
+  })
+  it.each([
+    { dev: false, testAds: true, expected: true },
+    { dev: true, testAds: false, expected: false },
+    { dev: true, testAds: undefined, expected: true },
+    { dev: false, testAds: undefined, expected: false }
+  ])('uses testAds=$testAds with dev=$dev for inventory only', async ({ dev, testAds, expected }) => {
+    mocks.config.settings.dev = dev
+    mocks.config.settings.testAds = testAds
+    const ads = await import('./advertising')
+    expect(ads.adsQaEnabled).toBe(dev)
+    expect(ads.testAdsEnabled).toBe(expected)
+    await ads.showBannerAd()
+    expect(mocks.native.createBanner).toHaveBeenCalledWith(expect.objectContaining({
+      adUnitId: expected ? 'ca-app-pub-3940256099942544/9214589741' : mocks.config.keys.admob.android.banner
+    }))
+    expect(mocks.companyInit).toHaveBeenCalledOnce()
+    expect(mocks.sdk.Ads.initAdMob).toHaveBeenCalledOnce()
+    expect(mocks.sdk.Ads.init).toHaveBeenCalledOnce()
+  })
+
+  it('does not unlock the app QA tools when only SDK test ads are enabled', async () => {
+    mocks.config.settings.testAds = true
+    const ads = await import('./advertising')
+    await expect(ads.loadQaNativeAd({ x: 0, y: 0, width: 300, height: 250 })).rejects.toThrow('Advertising QA is disabled')
+    expect(mocks.native.loadNativeAd).not.toHaveBeenCalled()
+  })
 })
 
 describe('interstitial cache recovery', () => {

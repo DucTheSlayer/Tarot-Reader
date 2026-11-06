@@ -1,7 +1,7 @@
 import { readonly, ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { loadingAdsConfig, onboardingAdsConfig } from '../../config'
-import { adsQaEnabled, initializeAdProvider } from './advertising'
+import { testAdsEnabled, initializeAdProvider } from './advertising'
 import { NativeAdBridge as native, type NativeAdBounds as LoadingAdBounds } from './nativeAdView'
 
 // Each language/introduction placement owns a session separate from startup
@@ -68,7 +68,7 @@ export function createOnboardingNativeAd(
       return Promise.resolve(false)
     }
     loading = (async () => {
-      const units = adsQaEnabled
+      const units = testAdsEnabled
         ? [{ name: 'QA Native Video', provider: 'admob' as const, adUnitId: onboardingAdsConfig.qaVideoAdUnitId }]
         : loadingAdsConfig.units
       for (const unit of units) {

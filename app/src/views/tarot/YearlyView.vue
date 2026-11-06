@@ -303,11 +303,11 @@ function resetResult() {
               class="yearly__preview-star"
             />
           </svg>
-          <PrimaryButton @click="startDraw">{{ ui("Draw My Year") }}</PrimaryButton>
+          <PrimaryButton icon="year" @click="startDraw">{{ ui("Draw My Year") }}</PrimaryButton>
         </div>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd v-if="phase === 'result'" :paused="detailIndex !== null" />
+    <ReadingNativeAd :paused="phase === 'drawing' || detailIndex !== null" />
 
     <Transition name="sheet">
       <div v-if="detailReading" class="yearly-sheet" @click.self="detailIndex = null">

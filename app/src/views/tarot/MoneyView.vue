@@ -106,12 +106,12 @@ function drawAgain() {
             :options="MONEY_CONTEXT_OPTIONS"
             @update:model-value="selectContext"
           />
-          <PrimaryButton :disabled="!context" @click="startDraw">{{ ui("Draw Cards") }}</PrimaryButton>
+          <PrimaryButton icon="coin" :disabled="!context" @click="startDraw">{{ ui("Draw Cards") }}</PrimaryButton>
           <p class="money__initial-disclaimer">{{ ui("For reflection only — this reading is not financial advice.") }}</p>
         </div>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd v-if="phase === 'result'" />
+    <ReadingNativeAd :paused="phase === 'drawing'" />
   </main>
 </template>
 

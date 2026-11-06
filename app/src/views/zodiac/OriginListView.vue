@@ -3,9 +3,24 @@ import { ui } from '../../i18n/reading'
 import MysticalBackground from '../../components/common/MysticalBackground.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ZodiacSignPicker from '../../components/zodiac/ZodiacSignPicker.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import { useRouter } from 'vue-router'
 import { useZodiacStore } from '../../stores/zodiacStore'
+import { openDetailAfterAd } from '../../services/cardDetails'
 
 const zodiacStore = useZodiacStore()
+const router = useRouter()
+
+// A sign's detail is read only after its ad step (no fill still opens it).
+// Capture runs before RouterLink, whose handler skips prevented clicks.
+function openSign(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const href = (event.target as Element | null)?.closest('a[href]')?.getAttribute('href')
+  if (!href) return
+  event.preventDefault()
+  const path = href.replace(/^#/, '')
+  void openDetailAfterAd(() => router.push(path))
+}
 </script>
 
 <template>
@@ -19,10 +34,13 @@ const zodiacStore = useZodiacStore()
         <p>{{ ui("Meet the twelve archetypes written across the sky. Choose a sign to explore its mythology, element, gifts, and growing edges.") }}</p>
       </section>
 
-      <ZodiacSignPicker :signs="zodiacStore.signs.value" mode="links" />
+      <div @click.capture="openSign">
+        <ZodiacSignPicker :signs="zodiacStore.signs.value" mode="links" />
+      </div>
 
       <p class="origin-list__note">{{ ui("Zodiac profiles are invitations to reflection, not fixed definitions of a person.") }}</p>
     </div>
+    <ReadingNativeAd />
   </main>
 </template>
 

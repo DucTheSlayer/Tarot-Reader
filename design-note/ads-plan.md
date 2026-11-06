@@ -2,6 +2,34 @@
 
 Phạm vi: quảng cáo Android của Tarot Zodiac Pocket Zone (`com.zl.ob.tarot.zodiac.pocket`). Giữ nguyên ID hiện có, gồm MREC_MAX `34f6c522d7ed927a`.
 
+## SDK 3.0.0 và cờ test ads
+
+Bảng cấu hình, lịch tải nền và kịch bản từng màn để duyệt: [Cấu hình ads SDK 3.0.0](sdk-3-ads-config.md). Preload nền dùng chung `WhenStartupStage`: banner 2,5 giây; inter dự phòng/rewarded 5 giây. Native loading và inter startup giữ luồng riêng.
+
+- Đã cài lại gói nội bộ `3.0.0` mới theo [sdk-import-3.0.0.md](../sdk-import-3.0.0.md). Package và lockfile ghim version, không phụ thuộc đường dẫn `.tgz`. Registry dùng scope `alf` chữ thường và xác thực bằng biến môi trường `ALF_NPM_TOKEN`.
+- App chuẩn bị controller/localization trước mount, sau đó gọi `initSDK` dùng chung đúng một lần và `Screen.setRouter`. Bỏ các lệnh init Ads/Analytics thủ công và các setting setup flow đã bị xóa. Chọn `legacy: false`, `startupAnchor: 'firstScreen'`, `nativeShowGapMs: 300`, `screenSettleMs: 150`, `afterFullscreenMs: 1000`, `maxConcurrentLoads: 2`, `refillDelayMs: 800`.
+- `MarkFirstScreenShown` được gọi một lần sau hai frame của màn nội dung đầu tiên, khi native loading và inter startup đã hoàn tất. Banner/inter dự phòng/rewarded nền tính lịch từ mốc này; native loading và inter startup có luồng riêng nên không phải chờ mốc. Vue Router báo các chuyển màn thành công qua `Ads.NotifyScreenChange(nextTick())`.
+- Màn chọn ngôn ngữ, giới thiệu và Profile riêng của Tarot vẫn giữ nguyên. Mã locale vùng của app được ánh xạ sang mã ngôn ngữ SDK và đồng bộ lựa chọn đã lưu; không đăng ký thêm setup flow hay i18n plugin thứ hai vào Vue.
+- Bộ lập lịch SDK áp dụng cho lời gọi qua `AdController`. Các bridge native riêng của app vẫn do các service hiện có quản lý timeout, quyền sở hữu, cleanup và hiển thị; không tạo thêm pool hoặc lớp tải trùng lặp.
+
+- `app/config.ts` hiện đặt `settings.testAds: false` để demo quảng cáo thật. Đây là nguồn cấu hình duy nhất cho chế độ quảng cáo của cả SDK và các bridge do app tự quản lý.
+- `testAdsEnabled` trong service chỉ đọc lại `settings.testAds`, fallback sang `settings.dev` khi chưa khai báo, đúng quy tắc SDK; không phải một công tắc riêng. Các vị trí loading, giới thiệu, Profile, đọc bài, chi tiết, inter/rewarded/banner dùng cùng giá trị này để chọn inventory mẫu khi gọi bridge trực tiếp.
+- `settings.dev` và `adsQaEnabled` của app chỉ điều khiển chế độ phát triển/màn QA. Bật test ads không tự mở màn QA hay đổi môi trường production. `VITE_ADS_QA` vẫn là tùy chọn build QA có sẵn.
+- Muốn trở lại quảng cáo thật, đặt `settings.testAds: false` rồi build và sync lại; không cần sửa ID thật hay tạo thêm flag SDK/app.
+
+## Rà soát kịch bản — cập nhật 06/11/2026
+
+Ưu tiên phần này khi khác các ghi chép bên dưới.
+
+- **Mở app (inter 15s):** Inter startup không còn bị bỏ ngay khi chưa tải xong. Sau khi loading dọn native, nếu Inter còn đang tải thì giữ màn loading tới tối đa **15 giây tính từ lúc mở app** (`startupInterstitialConfig.waitMs`). Tải xong trong hạn thì hiện; no fill, lỗi, hết hạn hoặc app vào nền thì vào app ngay. Ad tải muộn sau hạn không bật lại.
+- **Màn rút lá bài (6 tính năng Tarot):** native nhỏ 300×200 hiện từ màn chọn/rút bài và giữ nguyên creative sang màn kết quả. Native tạm ẩn trong lúc animation bay lá toàn màn hình (Love, Money, Yes/No, Yearly) và lúc lật lá Daily, rồi hiện lại. 3 lá: hiện cả ở bước câu hỏi/chọn 9 lá; Rút lại tạo session mới. Khi có native, phần rút bài được thu gọn khoảng cách.
+- **Zodiac:** Nguồn gốc 12 cung, Chi tiết cung và Tử vi có native nhỏ ở dưới. Chọn một cung (mở chi tiết nguồn gốc hoặc mở lời tử vi) đi qua cùng bước quảng cáo trước chi tiết như Tarot: `Native_video → Native_image → Inter_image → MAX`; no fill vẫn mở nội dung. Đổi kỳ Ngày/Tuần/Năm không gọi thêm ad.
+- **Thời gian nghỉ chung:** quảng cáo 2 chạm, chọn tính năng và về Home bị bỏ qua nếu chưa qua **30 giây** kể từ khi bất kỳ quảng cáo toàn màn hình nào đóng (startup, sau Profile, trước chi tiết, rewarded, inter điểm ngắt). Thao tác vẫn tiếp tục bình thường. Quảng cáo trước chi tiết và rewarded không bị chặn bởi thời gian nghỉ này. Chỉnh tại `interactionAdsConfig.cooldownMs`.
+- **Giữ nguyên:** thứ tự ngôn ngữ → giới thiệu; Profile dùng chung một native qua 4 bước.
+- **Native đọc bài/rút bài thêm MAX dự phòng:** `Native_video → Native_image → MAX MREC 34f6c522d7ed927a`. MAX có 12 giây tải và dùng khung 300×250 (AdMob vẫn 300×200). Lý do: log thiết bị ngày 06/11/2026 cho thấy mọi request AdMob (native loading, native đọc bài, banner) đều bị trả `HTTP 403`, nên phần đọc bài chỉ còn banner. Lỗi 403 ở mọi ID là vấn đề tài khoản/app AdMob, cần kiểm tra dashboard; MAX chỉ là dự phòng.
+- Nút **Đọc lá bài** dùng icon sách và mũi tên SVG thay cho ký tự "↗". Native đọc bài ghi log lý do khi không hiện (`Reading native miss`, `Reading native hidden`).
+- Kiểm chứng: `npm run verify` đạt 285 unit test, kiểm tra dữ liệu/bản dịch và production build. Chưa chạy trên thiết bị Android cho các thay đổi này.
+
 ## Kịch bản hiện hành — cập nhật 27/10/2026
 
 Quy tắc hiện hành ưu tiên phần này khi khác với ghi chép triển khai cũ bên dưới. Chi tiết bố cục và tiêu chí kiểm tra nằm tại [Kế hoạch chỉ hiện khung khi quảng cáo sẵn sàng](ads-ready-layout-plan.md); bản ghi trước thay đổi UX nằm tại [Lịch sử quảng cáo](ads-history.md).

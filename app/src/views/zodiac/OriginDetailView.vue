@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import MysticalBackground from '../../components/common/MysticalBackground.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ZodiacHologram from '../../components/zodiac/ZodiacHologram.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
 import { useZodiacStore } from '../../stores/zodiacStore'
 
 const route = useRoute()
@@ -101,6 +102,7 @@ const sign = computed(() => zodiacStore.getSign(String(route.params.signId)))
       <h2>{{ ui("This sign is not written in our sky") }}</h2>
       <router-link to="/zodiac/origin">{{ ui("Return to all 12 signs") }}</router-link>
     </section>
+    <ReadingNativeAd v-if="sign" />
   </main>
 </template>
 

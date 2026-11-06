@@ -1,7 +1,7 @@
 import { readonly, shallowReadonly, shallowRef } from 'vue'
 import type { TarotCard } from '../types/tarotCard'
 import { readingAdsConfig } from '../../config'
-import { adsQaEnabled, recordStartupInterstitialClosed } from './advertising'
+import { testAdsEnabled, recordStartupInterstitialClosed } from './advertising'
 import { createFullscreenAdSession, type FullscreenAdSession } from './fullscreenAds'
 import { cardDetailAdPending, cardDetailOpen } from './readingAdState'
 
@@ -12,11 +12,27 @@ export const cardDetailCard = readonly(selectedCard)
 let current: { cancelled: boolean; ad: FullscreenAdSession } | null = null
 
 /** One deliberate detail request -> one ad attempt -> detail, including no fill. */
-export async function openCardDetails(card: TarotCard, open?: () => void | Promise<unknown>): Promise<void> {
+export function openCardDetails(card: TarotCard, open?: () => void | Promise<unknown>): Promise<void> {
+  return runDetailAd(async () => {
+    if (open) { cardDetailOpen.value = true; await open() }
+    else { selectedCard.value = card; cardDetailOpen.value = true }
+  })
+}
+
+/**
+ * Same ad step for a detail that is not a modal (Zodiac sign/horoscope pages):
+ * one ad attempt, then `open` runs even on no fill. It never marks a modal as
+ * open, so native footers and interaction ads resume on the new content.
+ */
+export function openDetailAfterAd(open: () => void | Promise<unknown>): Promise<void> {
+  return runDetailAd(open)
+}
+
+async function runDetailAd(open: () => void | Promise<unknown>): Promise<void> {
   if (current || cardDetailOpen.value) return
   const ad = createFullscreenAdSession({
     units: readingAdsConfig.detailUnits,
-    qa: adsQaEnabled,
+    qa: testAdsEnabled,
     attemptTimeoutMs: readingAdsConfig.detailAttemptTimeoutMs,
     maxLoadingMs: readingAdsConfig.detailMaxLoadingMs,
     showTimeoutMs: readingAdsConfig.showTimeoutMs,
@@ -29,8 +45,7 @@ export async function openCardDetails(card: TarotCard, open?: () => void | Promi
   try {
     await ad.show().catch(error => console.info('Card detail ad unavailable; opening the card.', error))
     if (request.cancelled) return
-    if (open) { cardDetailOpen.value = true; await open() }
-    else { selectedCard.value = card; cardDetailOpen.value = true }
+    await open()
   } finally {
     await ad.dispose().catch(() => {})
     if (current === request) {

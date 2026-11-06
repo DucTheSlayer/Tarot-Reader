@@ -4,7 +4,7 @@ import { profileCompletionAdsConfig } from '../../config'
 const mocks = vi.hoisted(() => ({
   signal: new AbortController(), preload: vi.fn(), show: vi.fn(), dispose: vi.fn(), skip: vi.fn(), create: vi.fn()
 }))
-vi.mock('./advertising', () => ({ adsQaEnabled: false, recordStartupInterstitialClosed: vi.fn() }))
+vi.mock('./advertising', () => ({ testAdsEnabled: false, recordStartupInterstitialClosed: vi.fn() }))
 vi.mock('./fullscreenAds', () => ({ createFullscreenAdSession: mocks.create }))
 beforeEach(() => {
   vi.resetModules(); vi.resetAllMocks(); vi.useFakeTimers()

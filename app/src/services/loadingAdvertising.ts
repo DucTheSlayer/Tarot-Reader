@@ -1,7 +1,7 @@
 import { readonly, ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { loadingAdsConfig } from '../../config'
-import { adsQaEnabled, initializeAdProvider } from './advertising'
+import { testAdsEnabled, initializeAdProvider } from './advertising'
 import { NativeAdBridge as native, type NativeAdBounds as LoadingAdBounds } from './nativeAdView'
 export type { NativeAdBounds as LoadingAdBounds } from './nativeAdView'
 const finished = ref(Capacitor.getPlatform() !== 'android')
@@ -121,7 +121,7 @@ export function startLoadingAdvertising(value: LoadingAdBounds | PrepareLoadingB
     }
     // QA uses only Google's sample native inventory; production uses exactly
     // the three units from the sheet and never falls back to sample inventory.
-    const units = adsQaEnabled
+    const units = testAdsEnabled
       ? [{ name: 'QA Native', provider: 'admob' as const, adUnitId: 'ca-app-pub-3940256099942544/2247696110' }]
       : loadingAdsConfig.units
     try {

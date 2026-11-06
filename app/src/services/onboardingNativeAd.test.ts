@@ -10,7 +10,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => mocks.platform }, registerPlugin: () => mocks.native
 }))
 vi.mock('./advertising', () => ({
-  get adsQaEnabled() { return mocks.qa }, initializeAdProvider: mocks.initialize
+  get testAdsEnabled() { return mocks.qa }, initializeAdProvider: mocks.initialize
 }))
 const bounds = { x: 30, y: 350, width: 300, height: 250, viewportWidth: 360 }
 

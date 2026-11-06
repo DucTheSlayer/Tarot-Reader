@@ -123,11 +123,11 @@ function drawAgain() {
             @update:model-value="selectContext"
           />
           <p v-if="context" class="love__three-card-note">{{ ui("This spread uses 3 cards") }}</p>
-          <PrimaryButton :disabled="!context" @click="startDraw">{{ ui("Draw 3 Cards") }}</PrimaryButton>
+          <PrimaryButton icon="heart" :disabled="!context" @click="startDraw">{{ ui("Draw 3 Cards") }}</PrimaryButton>
         </div>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd v-if="phase === 'result'" />
+    <ReadingNativeAd :paused="phase === 'drawing'" />
   </main>
 </template>
 

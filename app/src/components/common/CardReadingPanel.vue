@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TarotCard } from '../../types/tarotCard'
 import { openCardDetails } from '../../services/cardDetails'
+import ReadCardButton from './ReadCardButton.vue'
 
 const props = defineProps<{ cards: readonly TarotCard[]; labels?: readonly string[]; activeIndex?: number; flipCards?: boolean; customDetail?: boolean }>()
 const emit = defineEmits<{ 'update:activeIndex': [index: number]; read: [index: number]; allRead: []; detail: [index: number] }>()
@@ -60,7 +61,7 @@ function flip(value: number) {
       <button v-for="(item, number) in cards" :key="item.id" type="button" :aria-pressed="index === number" @click="select(number)">{{ labels?.[number] ?? t('readingAds.cardNumber', { number: number + 1 }) }}</button>
     </nav>
     <h2 class="card-reading-panel__name">{{ flipped ? card.name : t('readingAds.flipFirst') }}</h2>
-    <button v-if="flipped && !reading" type="button" class="card-reading-panel__read" @click="read"><span>{{ t('readingAds.read') }}<small>{{ card.name }}</small></span><span aria-hidden="true">↗</span></button>
+    <ReadCardButton v-if="flipped && !reading" class="card-reading-panel__read" :subtitle="card.name" @click="read" />
     <div v-if="reading" ref="body" class="card-reading-panel__body"><slot :card="card" :index="index" /></div>
     <button v-if="flipped" type="button" class="card-reading-panel__detail" @click="detail()">{{ t('readingAds.detailWithAd') }}</button>
   </section>
@@ -72,8 +73,6 @@ function flip(value: number) {
 .card-reading-panel__tabs { display: flex; gap: 8px; overflow-x: auto; padding: 3px; }
 .card-reading-panel__tabs button { flex: 1 0 auto; min-height: 44px; max-width: 180px; padding: 8px 14px; border: 1px solid #735984; border-radius: 20px; background: #241932; color: #c8b4d9; font: inherit; font-size: 12px; }
 .card-reading-panel__tabs button[aria-pressed="true"] { border-color: #e2c77d; color: #f8e1a1; background: #46314d; }
-.card-reading-panel__read { display: flex; min-height: 52px; align-items: center; justify-content: center; gap: 16px; border: 1px solid #ddc384; border-radius: 16px; background: linear-gradient(120deg,#dfc27d,#f3deaa); color: #2a1c30; font: inherit; font-weight: 650; cursor: pointer; }
-.card-reading-panel__read small { display: none; font-size: 11px; font-weight: 400; }
 .card-reading-panel__detail { justify-self: center; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: #d5b6ef; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .card-reading-panel__body { display: grid; gap: 20px; }
 .card-reading-panel__flips { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }

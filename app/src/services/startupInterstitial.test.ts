@@ -10,7 +10,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => mocks.platform }, registerPlugin: () => mocks.native
 }))
 vi.mock('./advertising', () => ({
-  get adsQaEnabled() { return mocks.qa },
+  get testAdsEnabled() { return mocks.qa },
   initializeAdProvider: mocks.initialize,
   recordStartupInterstitialClosed: mocks.closed,
   warmInterstitialAd: mocks.warmNext
@@ -43,7 +43,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('interstitial immediately after startup loading', () => {
+describe('interstitial after startup loading (15 s launch budget)', () => {
   it('preloads the configured MAX ID once without showing during loading', async () => {
     const ads = await import('./startupInterstitial')
     ads.preloadStartupInterstitial()
@@ -60,6 +60,7 @@ describe('interstitial immediately after startup loading', () => {
     mocks.native.showIfReady.mockReturnValueOnce(closed.promise)
     const ads = await import('./startupInterstitial')
     const flow = ads.showStartupInterstitialAfterLoading()
+    await vi.advanceTimersByTimeAsync(0)
     expect(mocks.native.showIfReady).toHaveBeenCalledTimes(1)
     expect(ads.showStartupInterstitialAfterLoading()).toBe(flow)
     expect(ads.startupInterstitialFinished.value).toBe(false)
@@ -75,13 +76,34 @@ describe('interstitial immediately after startup loading', () => {
     expect(mocks.native.showIfReady).toHaveBeenCalledTimes(1)
   })
 
-  it('skips an unready ad immediately and never replays it after its late load', async () => {
+  it('waits for an in-flight preload and shows it when it loads within 15 s of app open', async () => {
+    const ready = deferred<void>()
+    mocks.native.preload.mockReturnValueOnce(ready.promise)
+    mocks.native.showIfReady.mockResolvedValueOnce({ shown: true })
+    const ads = await import('./startupInterstitial')
+    ads.preloadStartupInterstitial()
+    await vi.advanceTimersByTimeAsync(4_000)
+    const flow = ads.showStartupInterstitialAfterLoading()
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(mocks.native.showIfReady).not.toHaveBeenCalled()
+    expect(ads.startupInterstitialFinished.value).toBe(false)
+    ready.resolve()
+    expect(await flow).toBe(true)
+    expect(mocks.native.showIfReady).toHaveBeenCalledOnce()
+    expect(mocks.closed).toHaveBeenCalledOnce()
+  })
+
+  it('stops waiting 15 s after app open and never replays a late load', async () => {
     const ready = deferred<void>()
     mocks.native.preload.mockReturnValueOnce(ready.promise)
     const ads = await import('./startupInterstitial')
     ads.preloadStartupInterstitial()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(await ads.showStartupInterstitialAfterLoading()).toBe(false)
+    await vi.advanceTimersByTimeAsync(5_000)
+    const flow = ads.showStartupInterstitialAfterLoading()
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(mocks.native.showIfReady).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await flow).toBe(false)
     expect(ads.startupInterstitialFinished.value).toBe(true)
     ready.resolve()
     await vi.advanceTimersByTimeAsync(60_000)
@@ -91,12 +113,24 @@ describe('interstitial immediately after startup loading', () => {
     expect(mocks.closed).not.toHaveBeenCalled()
   })
 
+  it('does not wait when loading itself already took longer than 15 s', async () => {
+    const ready = deferred<void>()
+    mocks.native.preload.mockReturnValueOnce(ready.promise)
+    const ads = await import('./startupInterstitial')
+    ads.preloadStartupInterstitial()
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(await ads.showStartupInterstitialAfterLoading()).toBe(false)
+    expect(mocks.native.showIfReady).toHaveBeenCalledOnce()
+  })
+
   it('does not start a late request when MAX initializes after loading has finished', async () => {
     const sdk = deferred<boolean>()
     mocks.initialize.mockReturnValueOnce(sdk.promise)
     const ads = await import('./startupInterstitial')
     ads.preloadStartupInterstitial()
-    expect(await ads.showStartupInterstitialAfterLoading()).toBe(false)
+    const flow = ads.showStartupInterstitialAfterLoading()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await flow).toBe(false)
     sdk.resolve(true)
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.native.preload).not.toHaveBeenCalled()

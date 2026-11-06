@@ -3,7 +3,7 @@ import 'vue'
 import { readingAdsConfig } from '../../config'
 const mocks=vi.hoisted(()=>({platform:'android',qa:false,init:vi.fn(),native:{load:vi.fn(),show:vi.fn(),destroy:vi.fn(),setVisible:vi.fn(),updateBounds:vi.fn()}}))
 vi.mock('@capacitor/core',()=>({Capacitor:{getPlatform:()=>mocks.platform},registerPlugin:(name:string)=>{if(name!=='TarotReadingNative')throw Error('Incorrect slot');return mocks.native}}))
-vi.mock('./advertising',()=>({get adsQaEnabled(){return mocks.qa},initializeAdProvider:mocks.init}))
+vi.mock('./advertising',()=>({get testAdsEnabled(){return mocks.qa},initializeAdProvider:mocks.init}))
 const bounds={x:30,y:400,width:300,height:200,viewportWidth:360}
 function deferred<T>(){let resolve!:(value:T)=>void;let reject!:(error:unknown)=>void;const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no});return{promise,resolve,reject}}
 beforeEach(()=>{
@@ -27,16 +27,26 @@ describe('small native retained for a reading',()=>{
   mocks.native.load.mockRejectedValueOnce(new Error('No fill'))
   const {createReadingNativeAd}=await import('./readingNative');const ad=createReadingNativeAd()
   expect(await ad.start()).toBe(true)
-  expect(mocks.native.load.mock.calls.map(([unit])=>unit.adUnitId)).toEqual(readingAdsConfig.nativeUnits.map(unit=>unit.adUnitId))
+  expect(mocks.native.load.mock.calls.map(([unit])=>unit.adUnitId)).toEqual(readingAdsConfig.nativeUnits.slice(0,2).map(unit=>unit.adUnitId))
+  expect(ad.slotHeight.value).toBe(200)
   expect(mocks.native.destroy.mock.invocationCallOrder[0]).toBeLessThan(mocks.native.load.mock.invocationCallOrder[1]!)
   await ad.dispose()
  })
- it('does not retry continuously after both sources miss',async()=>{
+ it('does not retry continuously after every source misses',async()=>{
   mocks.native.load.mockRejectedValue(new Error('No fill'))
   const {createReadingNativeAd}=await import('./readingNative');const ad=createReadingNativeAd()
   expect(await ad.start()).toBe(false)
   await vi.advanceTimersByTimeAsync(60_000);expect(await ad.start()).toBe(false)
-  expect(mocks.native.load).toHaveBeenCalledTimes(2);await ad.dispose()
+  expect(mocks.native.load).toHaveBeenCalledTimes(3);await ad.dispose()
+ })
+ it('falls back to MAX MREC in a 300x250 slot when both AdMob natives miss',async()=>{
+  mocks.native.load.mockRejectedValueOnce(new Error('403')).mockRejectedValueOnce(new Error('403'))
+  const {createReadingNativeAd}=await import('./readingNative');const ad=createReadingNativeAd()
+  expect(await ad.start()).toBe(true)
+  expect(mocks.init.mock.calls.map(([provider])=>provider)).toEqual(['admob','admob','appLovin'])
+  expect(mocks.native.load.mock.calls[2]![0]).toEqual({provider:'appLovin',adUnitId:'34f6c522d7ed927a',theme:'profile',timeoutMs:12000})
+  expect(ad.slotHeight.value).toBe(250)
+  await ad.dispose()
  })
  it('cancels old work before letting a new route acquire the same native renderer',async()=>{
   const pending=deferred<never>();mocks.native.load.mockReturnValueOnce(pending.promise)

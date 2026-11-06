@@ -1,9 +1,9 @@
 import { profileCompletionAdsConfig } from '../../config'
-import { adsQaEnabled, recordStartupInterstitialClosed } from './advertising'
+import { testAdsEnabled, recordStartupInterstitialClosed } from './advertising'
 import { createFullscreenAdSession } from './fullscreenAds'
 
 export function createProfileCompletion() {
-  const ad = createFullscreenAdSession({ ...profileCompletionAdsConfig, qa: adsQaEnabled, onClosed: recordStartupInterstitialClosed })
+  const ad = createFullscreenAdSession({ ...profileCompletionAdsConfig, qa: testAdsEnabled, onClosed: recordStartupInterstitialClosed })
   let flow: Promise<boolean> | null = null
   function preload() { void ad.preload() }
   function run(): Promise<boolean> {

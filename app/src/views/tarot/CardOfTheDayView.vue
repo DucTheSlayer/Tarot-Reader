@@ -17,9 +17,9 @@ import type { TarotCard } from '../../types/tarotCard'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
-import AdIcon from '../../components/ads/AdIcon.vue'
 import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
 import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import ButtonIcon from '../../components/common/ButtonIcon.vue'
 import { openCardDetails } from '../../services/cardDetails'
 
 const today = new Date()
@@ -286,7 +286,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
           <div v-if="!revealed" key="prompt" class="daily__prompt">
             <p>{{ ui("Your message for today is waiting.") }}</p>
             <div class="daily__action">
-              <PrimaryButton @click="revealCard">{{ ui("Reveal Card") }}</PrimaryButton>
+              <PrimaryButton icon="reveal" @click="revealCard">{{ ui("Reveal Card") }}</PrimaryButton>
             </div>
           </div>
 
@@ -308,9 +308,9 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                 class="daily__detail-link"
                 @click="openCardDetails(card)"
               >
-                <span aria-hidden="true">✦</span>
+                <ButtonIcon name="card" />
                 {{ ui("Card detail") }}
-                <span aria-hidden="true">→</span>
+                <ButtonIcon name="chevron" />
               </button>
             </section>
 
@@ -393,10 +393,10 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                   <h4>{{ ui("Want another perspective?") }}</h4>
                   <p>{{ ui("Watch another short ad to draw a fresh 3-card clarity spread.") }}</p>
                   <PrimaryButton
+                    :icon="rewardState === 'loading' ? 'waiting' : 'ad'"
                     :disabled="rewardState === 'loading'"
                     @click="unlockClarificationSpread"
                   >
-                    <AdIcon v-if="rewardState !== 'loading'" />
                     {{ rewardState === 'loading' ? ui("Preparing ad...") : ui("Watch ad and draw another spread") }}
                   </PrimaryButton>
                 </div>
@@ -412,10 +412,10 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                   <span v-for="index in 3" :key="index">{{ index }}</span>
                 </div>
                 <PrimaryButton
+                  :icon="rewardState === 'loading' ? 'waiting' : 'ad'"
                   :disabled="rewardState === 'loading'"
                   @click="unlockClarificationSpread"
                 >
-                  <AdIcon v-if="rewardState !== 'loading'" />
                   {{ rewardState === 'loading' ? ui("Preparing ad...") : ui("Watch ad and unlock 3 cards") }}
                 </PrimaryButton>
               </template>
@@ -434,7 +434,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
         </Transition>
       </article>
     </ScreenContent>
-    <ReadingNativeAd v-if="revealed && !flipping" :paused="rewardState === 'loading'" />
+    <ReadingNativeAd :paused="flipping || rewardState === 'loading'" />
   </main>
 </template>
 

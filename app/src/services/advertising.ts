@@ -1,7 +1,7 @@
 import { readonly, ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { ALF, ALFAdMob, ALFAppLovinMAX, type NativeAdData } from '@alf/app-sdk'
-import { config } from '../../config'
+import { config, startupAdsSchedule } from '../../config'
 import {
   MIN_BANNER_HEIGHT_PX,
   isInterstitialCooldownComplete,
@@ -9,6 +9,7 @@ import {
 } from './adPolicy'
 import { TarotAdMobUiProxy } from './tarotAdMobUiProxy'
 import { claimAdInteraction, fullscreenSessionBusy, legacyFullscreenBusy } from './adActivity'
+import { initializeCompanySdk, prepareCompanySdk } from './companySdk'
 
 const ADMOB_ANDROID_TEST_IDS = {
   banner: 'ca-app-pub-3940256099942544/9214589741',
@@ -33,6 +34,8 @@ export interface AdProviderStatus {
 export type RewardedQaResult = 'rewarded' | 'skipped'
 
 export const adsQaEnabled = config.settings?.dev === true
+// Match the SDK fallback; do not create a second independent test-ads flag.
+export const testAdsEnabled = config.settings?.testAds ?? adsQaEnabled
 export const adPlatform = Capacitor.getPlatform()
 
 const providerStatusState = ref<AdProviderStatus>({ appLovin: false, adMob: false })
@@ -45,6 +48,7 @@ export const bannerHeight = readonly(bannerHeightState)
 
 let initializationPromise: Promise<AdProviderStatus> | null = null
 let controllerInitializationPromise: Promise<void> | null = null
+let sdkControllersReady = false
 let adMobInitializationPromise: Promise<boolean> | null = null
 let appLovinInitializationPromise: Promise<boolean> | null = null
 let bannerWanted = false
@@ -69,6 +73,15 @@ let removeRewardListeners: (() => void) | null = null
 
 export function recordStartupInterstitialClosed(): void {
   lastFullscreenAdAt = Date.now()
+}
+
+/**
+ * Frequency placements (every 2 taps, feature select, back to Home) skip their
+ * ad until `cooldownMs` has passed since ANY fullscreen ad closed: startup,
+ * Profile completion, detail, rewarded, legacy breaks or a previous placement.
+ */
+export function isFrequencyAdCooldownComplete(cooldownMs: number, now = Date.now()): boolean {
+  return isInterstitialCooldownComplete(lastFullscreenAdAt, now, cooldownMs)
 }
 
 function isAndroid(): boolean {
@@ -124,27 +137,26 @@ function initializeAdControllers(): Promise<void> {
 
     try {
       const sdk = ALF.Instance
-      await sdk.initControllers()
-      sdk.Config.set(config)
+      await prepareCompanySdk()
+      sdkControllersReady = true
+      const initialized = initializeCompanySdk()
 
-      // Attribution is enabled for production Android builds using the sheet's AF key.
-      if (isAndroid() && !adsQaEnabled) {
-        void sdk.Analytics.init().catch((error) => {
-          console.warn('AppsFlyer initialization failed.', error)
-        })
-      }
-
-      // Let a ready AdMob banner load without waiting for MAX to initialize.
-      adMobInitializationPromise = sdk.Ads.initAdMob().then(() => {
-        providerStatusState.value.adMob = true
-        return true
+      // Native startup can use AdMob as soon as the unified SDK's Ads group
+      // is ready, without waiting for Firebase/RemoteConfig/Storage to finish.
+      adMobInitializationPromise = Promise.race([
+        sdk.Ads.WhenAdMobReady(),
+        initialized.then(status => status.admob === 'ok')
+      ]).then(ready => {
+        providerStatusState.value.adMob = ready
+        return ready
       }).catch((error) => {
         console.warn('AdMob initialization failed.', error)
         return false
       })
-      appLovinInitializationPromise = sdk.Ads.init().then(() => {
-        providerStatusState.value.appLovin = true
-        return true
+      appLovinInitializationPromise = initialized.then(status => {
+        const ready = status.applovin === 'ok'
+        providerStatusState.value.appLovin = ready
+        return ready
       }).catch((error) => {
         console.warn('AppLovin initialization failed.', error)
         return false
@@ -160,6 +172,18 @@ function initializeAdControllers(): Promise<void> {
 export async function initializeAdProvider(provider: LoadedBanner['provider']): Promise<boolean> {
   await initializeAdControllers()
   return (provider === 'admob' ? adMobInitializationPromise : appLovinInitializationPromise) ?? false
+}
+
+export function notifyAdvertisingScreenChange(done: Promise<unknown>): void {
+  // Vue Router owns navigation here; SDK Screen.NavigateTo is not involved.
+  // Do not initialize SDK controllers early just to report the first route.
+  if (sdkControllersReady) ALF.Instance.Ads.NotifyScreenChange(done)
+}
+
+async function waitForStartupStage(ms: number): Promise<void> {
+  if (isWeb() || config.settings.adsPerformance?.legacy === true) return
+  await initializeAdControllers()
+  if (sdkControllersReady) await ALF.Instance.Ads.WhenStartupStage(ms)
 }
 
 export function initializeAdvertising(): Promise<AdProviderStatus> {
@@ -221,15 +245,18 @@ async function loadBanner(): Promise<LoadedBanner | null> {
   if (loadedBanner) return loadedBanner
   // A queued show must not immediately repeat a preload that just got no fill.
   if (bannerLastLoadFailedAt !== null && Date.now() - bannerLastLoadFailedAt < BANNER_RETRY_MIN_MS) return null
+  // Give startup native inventory the first opportunity. The SDK clock only
+  // delays early calls; route changes and retries do not start a new 2.5s timer.
+  await waitForStartupStage(startupAdsSchedule.bannerMs)
   const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android'
-  const candidates: LoadedBanner[] = adsQaEnabled
+  const candidates: LoadedBanner[] = testAdsEnabled
     ? [{ provider: 'admob', adUnitId: ADMOB_ANDROID_TEST_IDS.banner }]
     : [
         { provider: 'admob', adUnitId: config.keys.admob?.[platform].banner ?? '' },
         { provider: 'appLovin', adUnitId: config.keys.applovin?.[platform].banner ?? '' }
       ]
 
-  // Own the provider selection: production never falls back to Google's demo IDs.
+  // Use sample IDs only when settings.testAds (or its dev fallback) enables them.
   for (const banner of candidates) {
     if (!banner.adUnitId || !(await initializeAdProvider(banner.provider))) continue
     try {
@@ -365,7 +392,9 @@ async function loadInterstitial(): Promise<void> {
     return
   }
 
-  if (adsQaEnabled) {
+  await waitForStartupStage(startupAdsSchedule.interstitialMs)
+
+  if (testAdsEnabled) {
     if (!status.adMob) throw new Error('Interstitial provider unavailable.')
     await withAdLoadTimeout(TarotAdMobUiProxy.loadInterstitial({ adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial }), 90_000)
   } else {
@@ -406,7 +435,7 @@ export function warmInterstitialAd(): void {
 }
 
 async function isInterstitialReady(): Promise<boolean> {
-  if (adsQaEnabled) {
+  if (testAdsEnabled) {
     const result = await TarotAdMobUiProxy.isInterstitialReady({
       adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial
     })
@@ -431,7 +460,7 @@ async function showPreparedInterstitial(): Promise<boolean> {
     return false
   }
 
-  if (adsQaEnabled) {
+  if (testAdsEnabled) {
     await TarotAdMobUiProxy.showInterstitial({ adUnitId: ADMOB_ANDROID_TEST_IDS.interstitial })
   } else {
     await ALF.Instance.Ads.ShowInterstitial(() => {
@@ -472,8 +501,9 @@ export async function showInterstitialAtNaturalBreak(): Promise<boolean> {
 async function loadRewardedAd(): Promise<void> {
   if (isWeb()) return
   const status = await initializeAdvertising()
+  await waitForStartupStage(startupAdsSchedule.rewardedMs)
 
-  if (adsQaEnabled) {
+  if (testAdsEnabled) {
     if (!status.adMob) return
     await TarotAdMobUiProxy.loadRewardedAd({ adUnitId: ADMOB_ANDROID_TEST_IDS.rewarded })
   } else {
@@ -494,7 +524,7 @@ export function warmRewardedAd(): void {
 }
 
 async function isRewardedReady(): Promise<boolean> {
-  if (adsQaEnabled) {
+  if (testAdsEnabled) {
     const result = await TarotAdMobUiProxy.isRewardedAdReady({
       adUnitId: ADMOB_ANDROID_TEST_IDS.rewarded
     })
@@ -521,7 +551,7 @@ export async function preloadAppOpenAd(): Promise<void> {
   if (!status.adMob) return
 
   try {
-    if (adsQaEnabled) {
+    if (testAdsEnabled) {
       await TarotAdMobUiProxy.loadOpenAppAd({ adUnitId: ADMOB_ANDROID_TEST_IDS.appOpen })
     } else {
       await ALF.Instance.Ads.LoadAdMobAppOpenAd()
@@ -532,7 +562,7 @@ export async function preloadAppOpenAd(): Promise<void> {
 }
 
 async function isAppOpenReady(): Promise<boolean> {
-  if (adsQaEnabled) {
+  if (testAdsEnabled) {
     const result = await TarotAdMobUiProxy.isOpenAppAdReady({ adUnitId: ADMOB_ANDROID_TEST_IDS.appOpen })
     return result.ready
   }
@@ -546,7 +576,7 @@ export async function showAppOpenAdAtStartup(): Promise<boolean> {
 
   try {
     if (!(await waitForReady(isAppOpenReady, 5_000))) return false
-    if (adsQaEnabled) {
+    if (testAdsEnabled) {
       await TarotAdMobUiProxy.showOpenAppAd({ adUnitId: ADMOB_ANDROID_TEST_IDS.appOpen })
     } else {
       await ALF.Instance.Ads.ShowAdMobAppOpenAd()
@@ -597,7 +627,7 @@ async function performRewardedAd(
   if (isWeb()) return false
   const status = await initializeAdvertising()
 
-  if (adsQaEnabled ? !status.adMob : !status.appLovin) return false
+  if (testAdsEnabled ? !status.adMob : !status.appLovin) return false
 
   if (!rewardedWarm) warmRewardedAd()
 
@@ -608,7 +638,7 @@ async function performRewardedAd(
     return false
   }
 
-  if (adsQaEnabled) {
+  if (testAdsEnabled) {
     removeRewardListeners?.()
     let completed = false
     const complete = (result: RewardedQaResult) => {
