@@ -30,6 +30,16 @@ Bảng cấu hình, lịch tải nền và kịch bản từng màn để duyệ
 - Nút **Đọc lá bài** dùng icon sách và mũi tên SVG thay cho ký tự "↗". Native đọc bài ghi log lý do khi không hiện (`Reading native miss`, `Reading native hidden`).
 - Kiểm chứng: `npm run verify` đạt 285 unit test, kiểm tra dữ liệu/bản dịch và production build. Chưa chạy trên thiết bị Android cho các thay đổi này.
 
+## Đối chiếu hướng dẫn native của công ty — 06/11/2026
+
+Đối chiếu với [native-ad-slot-guide.md](native-ad-slot-guide.md) (SDK 3.0.0).
+
+- **Đã đạt:** ô native đọc bài/rút bài và Zodiac nằm ngoài vùng cuộn; vị trí không cập nhật theo sự kiện scroll; ẩn khi có quảng cáo toàn màn hình, chi tiết lá bài hoặc sheet Yearly; mỗi màn một ô; SDK tự vẽ ad (không render HTML); router báo `NotifyScreenChange`; banner ẩn khi native hiện.
+- **Khác hướng dẫn:** native dùng bridge riêng, không dùng `NativePool`/`ShowAdMobNativeAd`; vì vậy không có preload pool và không theo nhịp `nativeShowGapMs`/`afterFullscreenMs` của SDK. Các bridge riêng **không gửi sự kiện doanh thu `paid`**, nên doanh thu native/inter do app tự quản lý không vào Firebase/AppsFlyer qua SDK.
+- **Lý do chưa chuyển hẳn:** `NativePool` chỉ nạp AdMob native. Hiện mọi request AdMob trả 403, nguồn có quảng cáo duy nhất là MAX MREC của bridge riêng. Template SDK (`small`/`medium`/`mrec`, chỉ đổi màu) cũng chưa có bố cục 300×200 compact và native toàn màn hình đang dùng.
+- **Doanh thu MAX của bridge riêng (đã bổ sung 06/11/2026):** `TarotAdRevenue.logMax` ghi Firebase `ad_impression` (USD, `ad_platform=appLovin`, nguồn mạng, định dạng, ad unit, `ad_placement`) giống `ALFAppLovinMAXPlugin` của SDK. Placement: `loading_native`, `onboarding_native`, `profile_native`, `reading_native`, `startup_inter`, `fullscreen_inter`. AdMob trong bridge riêng do Google Mobile Ads tự ghi `ad_impression` lên Firebase như vị trí SDK (cần liên kết AdMob với Firebase). Chưa gửi doanh thu sang AppsFlyer vì SDK cũng chưa làm việc này. Log thiết bị: tag `TarotAdRevenue`.
+- **Hướng đề xuất:** sau khi AdMob hết 403, chuyển ô đọc bài/rút bài và Zodiac sang `NativeAdSlot` của hướng dẫn (pool AdMob, template `medium`/`mrec`), giữ MAX MREC của bridge riêng làm tầng cuối khi pool trả `null`. Loading, onboarding, Profile và native toàn màn hình giữ bridge riêng tới khi SDK có template tương đương. Song song, bổ sung gửi doanh thu `paid` cho các bridge riêng.
+
 ## Kịch bản hiện hành — cập nhật 27/10/2026
 
 Quy tắc hiện hành ưu tiên phần này khi khác với ghi chép triển khai cũ bên dưới. Chi tiết bố cục và tiêu chí kiểm tra nằm tại [Kế hoạch chỉ hiện khung khi quảng cáo sẵn sàng](ads-ready-layout-plan.md); bản ghi trước thay đổi UX nằm tại [Lịch sử quảng cáo](ads-history.md).

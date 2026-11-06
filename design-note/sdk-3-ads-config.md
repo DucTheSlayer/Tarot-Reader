@@ -50,3 +50,12 @@ Các mốc `startupAdsSchedule` dưới đây gọi `Ads.WhenStartupStage()` c�
 Các bridge riêng của app không tự đi qua scheduler SDK. App vẫn quản lý quyền sở hữu view, timeout, cleanup và tránh chồng fullscreen của chúng. `maxConcurrentLoads`, giãn native và NativePool của SDK không phải giới hạn toàn cục cho mọi bridge riêng. Trong bước cấu hình này, chỉ các preload nền banner/inter/rewarded được nối vào đồng hồ startup chung; chưa thay renderer hoặc chuyển native sang pool.
 
 ID thật, thứ tự fallback và tần suất các màn được giữ để duyệt riêng. Test ads có thể trả về creative khác inventory thật; cần xem trên thiết bị để đánh giá tốc độ và bố cục thực tế.
+
+## Plugin Capacitor của SDK — 06/11/2026
+
+Capacitor chỉ đồng bộ plugin khai báo trực tiếp trong `app/package.json`, nên các `dependencies` của SDK không tự có trên Android (log báo `"Filesystem" plugin is not implemented on android`…). App đã khai báo trực tiếp: `@capacitor/device`, `@capacitor/filesystem`, `@capacitor/network`, `@capacitor/preferences`, `@capacitor-firebase/remote-config`.
+
+Chưa thêm: `@capacitor/push-notifications` (có thể xin quyền thông báo khi mở app), `@capacitor-community/stripe`, `@capgo/native-purchases` (Tarot không có IAP), `local-notifications`, `share`, `status-bar`, `haptics`.
+
+Build Android cần JDK 17–24. JBR của Android Studio hiện là Java 25, Gradle 8.14 báo `Unsupported class file major version 69`; đặt `JAVA_HOME` sang JDK 24 (`C:\Program Files\Java\jdk-24`).
+

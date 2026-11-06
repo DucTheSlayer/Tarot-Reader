@@ -75,6 +75,8 @@ public class TarotStartupInterstitialPlugin extends Plugin {
                 });
             } else {
                 maxAd = new MaxInterstitialAd(id, AppLovinSdk.getInstance(getContext()), getActivity());
+                final String placement = this instanceof TarotFullscreenInterstitialPlugin ? "fullscreen_inter" : "startup_inter";
+                maxAd.setRevenueListener(ad -> TarotAdRevenue.logMax(getContext(), ad, placement));
                 maxAd.setListener(new MaxAdListener() {
                     @Override public void onAdLoaded(MaxAd ad) {
                         if (request == generation && !consumed) completeLoad();

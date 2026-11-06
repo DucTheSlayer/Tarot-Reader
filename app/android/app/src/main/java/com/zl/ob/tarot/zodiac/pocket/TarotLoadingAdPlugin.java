@@ -57,6 +57,8 @@ public class TarotLoadingAdPlugin extends Plugin {
     private boolean resumed = true;
     private boolean framedNative;
     private boolean compactNative;
+    // Firebase ad_placement for MAX revenue: which screen this bridge serves.
+    private String revenuePlacement = "loading_native";
     private String fullscreenTemplate = "";
     private String activeAdUnitId = "";
 
@@ -88,6 +90,8 @@ public class TarotLoadingAdPlugin extends Plugin {
             String id = call.getString("adUnitId", "").trim();
             String provider = call.getString("provider", "");
             String theme = call.getString("theme", "");
+            revenuePlacement = this instanceof TarotReadingNativePlugin ? "reading_native"
+                : theme.isEmpty() ? "loading_native" : theme + "_native";
             fullscreenTemplate = theme.equals("fullscreen-video") ? "video" : theme.equals("fullscreen-image") ? "image" : "";
             boolean profileTheme = "profile".equals(call.getString("theme", ""));
             compactNative = profileTheme && provider.equals("admob");
@@ -145,6 +149,9 @@ public class TarotLoadingAdPlugin extends Plugin {
 
     private void loadMrec(String id, int request) {
         maxView = new MaxAdView(id, MaxAdFormat.MREC, AppLovinSdk.getInstance(getContext()), getActivity());
+        final String placement = revenuePlacement;
+        maxView.setPlacement(placement);
+        maxView.setRevenueListener(ad -> TarotAdRevenue.logMax(getContext(), ad, placement));
         maxView.setExtraParameter("allow_pause_auto_refresh_immediately", "true");
         attachHidden(maxView);
         maxView.setListener(new MaxAdViewAdListener() {
