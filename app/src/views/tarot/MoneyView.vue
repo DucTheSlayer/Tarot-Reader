@@ -111,7 +111,7 @@ function drawAgain() {
         </div>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd :paused="phase === 'drawing'" />
+    <ReadingNativeAd :paused="phase !== 'result'" />
   </main>
 </template>
 

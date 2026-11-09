@@ -13,6 +13,7 @@ Chuỗi 2 chạm dùng các ID và hai giao diện native toàn màn hình có s
 ## Đếm và ưu tiên
 
 - Đếm sự kiện click của nút, liên kết và phần tử có `role="button"` trong nội dung Tarot/Zodiac; hỗ trợ cả thao tác bàn phím sinh click. Không đếm cuộn, vuốt, gõ chữ, vùng trống, nút bị vô hiệu hóa, quảng cáo hoặc hộp chi tiết. Không đếm onboarding, profile, loading và Settings.
+- Không đếm thao tác chọn/lật bài (`data-ad-tap-ignore`): 9 lá úp của 3 Card Spread, nút lật lá và tab lá trong `CardReadingPanel`, câu hỏi gợi ý và nút chọn kiểu rút. Tránh quảng cáo toàn màn hình bật lên giữa lúc đang chọn bài (cập nhật 09/11/2026).
 - Nếu cùng một thao tác đã yêu cầu quảng cáo chọn tính năng, về Home, mở chi tiết, rewarded hoặc inter tại điểm ngắt cũ, không thêm quảng cáo 2 chạm, kể cả yêu cầu đó no-fill ngay. Bắt đầu cặp chạm mới sau một lượt quảng cáo; không xếp hàng những lần bấm trong khi đang tải/hiển thị.
 - Đóng chi tiết trở về danh sách, đổi cung/kỳ xem và chuyển tab Tarot/Zodiac không phải một lần chọn tính năng mới. Các nút nội dung trong cùng màn vẫn thuộc bộ đếm 2 chạm.
 - Ba vị trí mới không chịu cooldown 60 giây. Thời điểm đóng vẫn cập nhật cooldown cho các inter tại điểm ngắt cũ, như Rút lại. Nút Trở về của `DrawAgainBar` đi qua guard Home, không gọi thêm inter cũ.

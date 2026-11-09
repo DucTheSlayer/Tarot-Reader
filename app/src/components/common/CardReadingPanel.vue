@@ -53,11 +53,11 @@ function flip(value: number) {
 <template>
   <section v-if="card" class="card-reading-panel" :class="{ 'is-reading': reading }">
     <div v-if="flipCards" class="card-reading-panel__flips">
-      <button v-for="(item, number) in cards" :key="item.id" type="button" class="card-reading-panel__flip" :class="{ 'is-flipped': flippedIds.has(item.id) }" :aria-label="flippedIds.has(item.id) ? item.name : t('readingAds.flipCard', { number: number + 1 })" @click="flip(number)">
+      <button v-for="(item, number) in cards" :key="item.id" type="button" data-ad-tap-ignore class="card-reading-panel__flip" :class="{ 'is-flipped': flippedIds.has(item.id) }" :aria-label="flippedIds.has(item.id) ? item.name : t('readingAds.flipCard', { number: number + 1 })" @click="flip(number)">
         <span class="card-reading-panel__faces"><img class="card-reading-panel__back" :src="cardBack" alt="" /><img class="card-reading-panel__front" :src="item.image" :alt="flippedIds.has(item.id) ? item.name : ''" /></span>
       </button>
     </div>
-    <nav v-if="cards.length > 1" class="card-reading-panel__tabs" :aria-label="t('readingAds.chooseCard')">
+    <nav v-if="cards.length > 1" class="card-reading-panel__tabs" data-ad-tap-ignore :aria-label="t('readingAds.chooseCard')">
       <button v-for="(item, number) in cards" :key="item.id" type="button" :aria-pressed="index === number" @click="select(number)">{{ labels?.[number] ?? t('readingAds.cardNumber', { number: number + 1 }) }}</button>
     </nav>
     <h2 class="card-reading-panel__name">{{ flipped ? card.name : t('readingAds.flipFirst') }}</h2>

@@ -34,6 +34,7 @@ function toggle(index: number) {
       <div class="selection-board__fan" :class="{ 'is-finished': finished }">
         <button v-for="(candidate, index) in candidates" :key="candidate.id" type="button"
           class="selection-board__candidate"
+          data-ad-tap-ignore
           :class="{ 'is-picked': selected.includes(index), 'is-revealed': hasRevealed(index), 'is-hidden': finished && !selected.includes(index) }"
           :style="{ '--angle': `${(index - 4) * 3}deg`, '--rise': `${Math.abs(index - 4) * 5}px`, order: finished ? selected.indexOf(index) : index }"
           :data-candidate="index"

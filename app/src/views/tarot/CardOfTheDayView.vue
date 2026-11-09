@@ -434,7 +434,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
         </Transition>
       </article>
     </ScreenContent>
-    <ReadingNativeAd :paused="flipping || rewardState === 'loading'" />
+    <ReadingNativeAd :paused="!revealed || flipping || rewardState === 'loading'" />
   </main>
 </template>
 

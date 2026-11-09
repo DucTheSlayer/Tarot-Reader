@@ -307,7 +307,7 @@ function resetResult() {
         </div>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd :paused="phase === 'drawing' || detailIndex !== null" />
+    <ReadingNativeAd :paused="phase !== 'result' || detailIndex !== null" />
 
     <Transition name="sheet">
       <div v-if="detailReading" class="yearly-sheet" @click.self="detailIndex = null">

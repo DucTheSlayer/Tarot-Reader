@@ -168,7 +168,7 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer); clearTimeout(set
             :questions="suggestedQuestions"
             :label='ui("Suggested questions")'
           />
-          <div class="spread__modes" role="group" :aria-label="ui('How would you like to draw?')">
+          <div class="spread__modes" data-ad-tap-ignore role="group" :aria-label="ui('How would you like to draw?')">
             <button type="button" :aria-pressed="mode === 'manual'" @click="chooseMode('manual')">{{ ui('Choose your cards') }}</button>
             <button type="button" :aria-pressed="mode === 'quick'" @click="chooseMode('quick')">{{ ui('Quick draw') }}</button>
           </div>
@@ -177,7 +177,7 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer); clearTimeout(set
         </form>
       </Transition>
     </ScreenContent>
-    <ReadingNativeAd :key="drawRound" />
+    <ReadingNativeAd :key="drawRound" :paused="phase !== 'result'" />
   </main>
 </template>
 

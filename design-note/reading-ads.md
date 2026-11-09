@@ -12,6 +12,7 @@ Cập nhật ngày 03/11/2026. Các chế độ Tarot dùng luồng **lật bài
 - Slot 300×200 dùng native SDK với MediaView, CTA, nhãn quảng cáo và AdChoices. Loại media thực tế phụ thuộc creative do SDK trả về; tên ID không bảo đảm mọi lượt đều có video.
 - Một creative được giữ qua các lá trong lượt đọc; không tự refresh hoặc tải lại khi đóng chi tiết. Mỗi nguồn có tối đa 6 giây để khởi tạo/tải và 2 giây gắn view.
 - Không có quảng cáo thì thu khung. Màn quá thấp, bàn phím mở hoặc vị trí không vừa viewport thì tạm ẩn. Khi vị trí hợp lệ lại, dùng creative đang giữ.
+- **Chỉ hiện ở bước kết quả (09/11/2026).** Ở bước chuẩn bị (chọn chủ đề, nhập câu hỏi, nút Rút bài), lúc chọn 3/9 lá trong 3 Card Spread, lúc animation rút/lật và trước khi lật Card of the Day, native tạm ẩn và banner 50dp hiện lại. Lý do: ô 300×200 (MREC 300×250) chiếm khoảng 25–30% màn hình, lấn phần thẻ bài và nằm sát nút Rút bài. Creative vẫn được tải sẵn từ lúc vào màn.
 - Tạm ẩn khi mở quảng cáo toàn màn hình, chi tiết hoặc app ở nền. Không hiển thị chồng banner. Dọn request/view khi rời màn; các màn dùng hàng đợi để cleanup cũ không hủy ad mới.
 
 ## Quảng cáo trước chi tiết
