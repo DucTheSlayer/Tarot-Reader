@@ -178,7 +178,7 @@ TarotReader/
 ## Đa ngôn ngữ
 
 - Vào Settings / Cài đặt → Language / Ngôn ngữ để chọn một trong 11 ngôn ngữ: English, Tiếng Việt, Español, Português, Bahasa Indonesia, हिन्दी, ไทย, Français, Deutsch, 日本語 và 한국어. Tên tiếng Anh mờ được hiển thị cạnh tên bản địa để dễ nhận biết.
-- Lần đầu dùng ngôn ngữ chính của thiết bị (không hỗ trợ thì dùng tiếng Anh); lựa chọn thủ công được lưu tại `tarot:locale` trong localStorage.
+- Lần đầu mặc định dùng tiếng Anh, không tự chọn theo ngôn ngữ thiết bị; lựa chọn thủ công được lưu tại `tarot:locale` trong localStorage và được giữ khi mở lại hoặc cập nhật app. Cấu hình ngôn ngữ mặc định của SDK cũng dùng tiếng Anh.
 - Bản dịch giao diện nằm trong `app/src/locales/<locale>.json`. Giữ các khóa giống file tiếng Anh và dùng `t('namespace.key')` trong component.
 - Các màn đọc bài dùng catalogue `app/src/locales/reading.<locale>.json`: khóa là câu tiếng Anh, giá trị là bản dịch; gọi `ui(source, { thamSo })`. Giữ nguyên các tham số `{name}`, `{count}` và không đưa câu hỏi do người dùng nhập vào hàm dịch.
 - Nội dung SQLite nằm trong `database/translations/*.<locale>.json`; dữ liệu tiếng Anh giữ nguyên ở bảng gốc. V6 cấp lại toàn bộ translation seed khi nâng cấp mà không đổi ID, thứ tự, ảnh hoặc verdict của lá bài.

@@ -29,6 +29,15 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('company SDK import guide', () => {
+  it('defaults to English before an app language is selected', async () => {
+    const sdk = await import('./companySdk')
+    await sdk.prepareCompanySdk()
+    await sdk.initializeCompanySdk()
+    expect(mocks.localeInit).toHaveBeenCalledWith('en')
+    expect(mocks.init.mock.calls[0]![0].settings.defaultLocale).toBe('en')
+    expect(mocks.setLocale).toHaveBeenLastCalledWith('en')
+  })
+
   it('prepares controllers/localization before mount and initializes all modules once', async () => {
     const sdk = await import('./companySdk')
     const router = {} as Parameters<typeof sdk.configureCompanySdkApplication>[0]['router']

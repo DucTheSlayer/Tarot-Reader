@@ -26,7 +26,7 @@ export const config: Config = {
     environment: developmentMode ? 'dev' : 'production',
     hasSettingsScreen: true,
     hasGameplayScreen: false,
-    defaultLocale: 'vi',
+    defaultLocale: 'en',
     defaultFont: 'Inter Variable',
   },
   keys: {

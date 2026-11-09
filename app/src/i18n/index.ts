@@ -30,7 +30,7 @@ function browserStorage(): Storage | undefined {
 
 export const i18n = createI18n({
   legacy: false,
-  locale: readLocale(browserStorage(), typeof navigator === 'undefined' ? [] : [navigator.language]),
+  locale: readLocale(browserStorage()),
   fallbackLocale: 'en',
   messages
 })
