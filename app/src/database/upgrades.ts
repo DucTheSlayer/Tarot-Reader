@@ -10,6 +10,7 @@ import refreshedTranslationsV6Sql from '../../../database/migrations/006_refresh
 import refreshedVietnameseCopyV7Sql from '../../../database/migrations/007_refresh_vietnamese_copy.sql?raw'
 import expandedVietnameseCardMeaningsV8Sql from '../../../database/migrations/008_expand_card_meanings_vi.sql?raw'
 import refreshedCardMeaningsV9Sql from '../../../database/migrations/009_refresh_card_meanings.sql?raw'
+import simplifiedChineseV10Sql from '../../../database/migrations/010_add_simplified_chinese.sql?raw'
 import { migrationStatements } from './sqlStatements'
 
 // The SQL files are shared with the DB Browser/build workflow, so fresh
@@ -46,5 +47,9 @@ export const CARD_DATABASE_UPGRADES: capSQLiteVersionUpgrade[] = [
   {
     toVersion: 9,
     statements: migrationStatements(refreshedCardMeaningsV9Sql)
+  },
+  {
+    toVersion: 10,
+    statements: migrationStatements(simplifiedChineseV10Sql)
   }
 ]

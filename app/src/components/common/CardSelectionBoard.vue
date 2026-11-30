@@ -10,13 +10,14 @@ const props = defineProps<{
   count: number
   manual: boolean
 }>()
-const emit = defineEmits<{ select: [index: number]; deselect: [index: number] }>()
+const emit = defineEmits<{ select: [index: number]; deselect: [index: number]; detail: [index: number] }>()
 const cardBack = '/cards/back.svg'
 const complete = computed(() => props.selected.length === props.count)
 const finished = computed(() => props.revealed.length === props.count)
 const hasRevealed = (index: number) => props.revealed.includes(props.selected.indexOf(index))
 
 function toggle(index: number) {
+  if (finished.value && hasRevealed(index)) { emit('detail', props.selected.indexOf(index)); return }
   if (complete.value || !props.manual) return
   if (props.selected.includes(index)) emit('deselect', index)
   else emit('select', index)
@@ -33,10 +34,11 @@ function toggle(index: number) {
       <div class="selection-board__fan" :class="{ 'is-finished': finished }">
         <button v-for="(candidate, index) in candidates" :key="candidate.id" type="button"
           class="selection-board__candidate"
+          data-ad-tap-ignore
           :class="{ 'is-picked': selected.includes(index), 'is-revealed': hasRevealed(index), 'is-hidden': finished && !selected.includes(index) }"
           :style="{ '--angle': `${(index - 4) * 3}deg`, '--rise': `${Math.abs(index - 4) * 5}px`, order: finished ? selected.indexOf(index) : index }"
           :data-candidate="index"
-          :disabled="complete || !manual"
+          :disabled="!finished && (complete || !manual)"
           :aria-pressed="selected.includes(index)"
           :aria-label="hasRevealed(index) ? candidate.name : ui('Face-down card {number} of {total}', { number: index + 1, total: candidates.length })"
           @click="toggle(index)">

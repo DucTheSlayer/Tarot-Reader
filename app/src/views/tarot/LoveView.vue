@@ -13,11 +13,13 @@ import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import CardDrawAnimation from '../../components/common/CardDrawAnimation.vue'
 import CardResultItem from '../../components/common/CardResultItem.vue'
-import CardSlotLabel from '../../components/common/CardSlotLabel.vue'
 import ContextChipGroup from '../../components/common/ContextChipGroup.vue'
 import SpreadSummary from '../../components/common/SpreadSummary.vue'
 import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import RevealedCards from '../../components/common/RevealedCards.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
 
 type Phase = 'initial' | 'drawing' | 'result'
 
@@ -31,6 +33,7 @@ const { draw } = useDrawCards()
 const phase = ref<Phase>('initial')
 const cards = ref<TarotCard[]>([])
 const context = ref<LoveContext | ''>('')
+const allRead = ref(false)
 const currentSlots = computed(() =>
   context.value ? LOVE_CONTEXT_SLOTS[context.value] : LOVE_SLOTS
 )
@@ -64,6 +67,7 @@ function onRevealed() {
 
 function drawAgain() {
   cards.value = []
+  allRead.value = false
   phase.value = 'initial'
 }
 </script>
@@ -79,10 +83,11 @@ function drawAgain() {
     <ScreenHeader class="love__header" :title='ui("Love Tarot")' back-to="/tarot" />
     <ScreenContent :spread="phase === 'initial'">
       <CardDrawAnimation
+        v-if="phase === 'drawing'"
         :cards="cards"
         :active="phase === 'drawing'"
         :tappable="false"
-        :show-captions="phase === 'result'"
+        :show-captions="false"
         :captions="cards.map((card, index) => ({ label: currentSlots[index], name: card.name }))"
         :preview-captions="[...currentSlots]"
         :preview-context="context"
@@ -92,36 +97,17 @@ function drawAgain() {
         :hold-duration="180"
         :flip-duration="520"
         @revealed="onRevealed"
-      >
-        <template v-if="cards.length && context">
-          <template v-if="phase === 'result'">
-            <article
-              v-for="(detail, index) in cardDetails"
-              :key="detail.card.id"
-              class="love__card"
-              :class="`reveal-item reveal-item--${index + 1}`"
-            >
-              <CardSlotLabel :label="detail.label" />
-              <CardResultItem
-                :card="detail.card"
-                :meaning="detail.meaning"
-                :advice="detail.advice"
-                :show-image="false"
-                variant="love"
-              />
-            </article>
-            <SpreadSummary
-              class="reveal-item reveal-item--4"
-              variant="love"
-              :cards="cards"
-              :context="context"
-            />
-            <div class="reveal-item reveal-item--5 reveal-actions">
-              <DrawAgainBar back-to="/tarot" @draw-again="drawAgain" />
-            </div>
+      />
+      <section v-if="phase === 'result' && context" class="love__reading-result">
+        <RevealedCards :cards="cards" :labels="currentSlots.map(label => ui(label))" />
+        <CardReadingPanel :key="cards.map(card => card.id).join(',')" :cards="cards" :labels="currentSlots.map(label => ui(label))" @all-read="allRead = true">
+          <template #default="{ card, index }">
+            <CardResultItem :card="card" :meaning="cardDetails[index].meaning" :advice="cardDetails[index].advice" :show-image="false" variant="love" />
           </template>
-        </template>
-      </CardDrawAnimation>
+        </CardReadingPanel>
+        <SpreadSummary v-if="allRead" variant="love" :cards="cards" :context="context" />
+        <DrawAgainBar back-to="/tarot" @draw-again="drawAgain" />
+      </section>
 
       <Transition name="idle">
         <div v-if="phase === 'initial'" class="screen__idle love__idle">
@@ -137,14 +123,16 @@ function drawAgain() {
             @update:model-value="selectContext"
           />
           <p v-if="context" class="love__three-card-note">{{ ui("This spread uses 3 cards") }}</p>
-          <PrimaryButton :disabled="!context" @click="startDraw">{{ ui("Draw 3 Cards") }}</PrimaryButton>
+          <PrimaryButton icon="heart" :disabled="!context" @click="startDraw">{{ ui("Draw 3 Cards") }}</PrimaryButton>
         </div>
       </Transition>
     </ScreenContent>
+    <ReadingNativeAd :paused="phase !== 'result'" />
   </main>
 </template>
 
 <style scoped>
+.love__reading-result { display: grid; gap: 24px; }
 .love-screen {
   position: relative;
 }

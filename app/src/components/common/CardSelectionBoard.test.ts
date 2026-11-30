@@ -22,6 +22,11 @@ describe('card selection board rendering', () => {
     }
   })
 
+  it('keeps card picks out of the two-tap fullscreen ad counter', async () => {
+    const html = await render([7], [])
+    expect(html.match(/data-ad-tap-ignore/g)).toHaveLength(9)
+  })
+
   it('keeps selected cards in the fan and exposes only identities already revealed', async () => {
     const html = await render([7, 2, 5], [1])
     expect(html.match(/data-candidate=/g)).toHaveLength(9)

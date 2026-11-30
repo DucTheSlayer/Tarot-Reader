@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.zl.eye.reading',
-  appName: 'Tarot Zodiac Pocket',
+  appId: 'com.zl.ob.tarot.zodiac.pocket',
+  appName: 'Tarot Zodiac Pocket Zone',
   webDir: 'dist',
   plugins: {
     CapacitorSQLite: {

@@ -90,6 +90,7 @@ onBeforeUnmount(() => {
         :key="question"
         type="button"
         class="suggestions__item"
+        data-ad-tap-ignore
         :class="{ 'suggestions__item--selected': modelValue.trim() === question }"
         :aria-pressed="modelValue.trim() === question"
         @click="emit('update:modelValue', question)"

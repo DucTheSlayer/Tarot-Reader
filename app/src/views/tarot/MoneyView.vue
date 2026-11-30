@@ -13,11 +13,13 @@ import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import CardDrawAnimation from '../../components/common/CardDrawAnimation.vue'
 import CardResultItem from '../../components/common/CardResultItem.vue'
-import CardSlotLabel from '../../components/common/CardSlotLabel.vue'
 import ContextChipGroup from '../../components/common/ContextChipGroup.vue'
 import SpreadSummary from '../../components/common/SpreadSummary.vue'
 import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import RevealedCards from '../../components/common/RevealedCards.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
 
 type Phase = 'initial' | 'drawing' | 'result'
 
@@ -25,6 +27,7 @@ const { draw } = useDrawCards()
 const phase = ref<Phase>('initial')
 const cards = ref<TarotCard[]>([])
 const context = ref<MoneyContext | ''>('')
+const allRead = ref(false)
 
 const cardDetails = computed(() => {
   const ctx = context.value
@@ -55,6 +58,7 @@ function onRevealed() {
 
 function drawAgain() {
   cards.value = []
+  allRead.value = false
   phase.value = 'initial'
 }
 </script>
@@ -64,10 +68,11 @@ function drawAgain() {
     <ScreenHeader class="money__header" :title='ui("Money Tarot")' back-to="/tarot" />
     <ScreenContent :spread="phase === 'initial'">
       <CardDrawAnimation
+        v-if="phase === 'drawing'"
         :cards="cards"
         :active="phase === 'drawing'"
         :tappable="false"
-        :show-captions="phase === 'result'"
+        :show-captions="false"
         :captions="cards.map((card, index) => ({ label: MONEY_SLOTS[index], name: card.name }))"
         :preview-captions="[...MONEY_SLOTS]"
         layout="triangle"
@@ -76,36 +81,17 @@ function drawAgain() {
         :hold-duration="180"
         :flip-duration="520"
         @revealed="onRevealed"
-      >
-        <template v-if="cards.length && context">
-          <template v-if="phase === 'result'">
-            <article
-              v-for="(detail, index) in cardDetails"
-              :key="detail.card.id"
-              class="money__card"
-              :class="`reveal-item reveal-item--${index + 1}`"
-            >
-              <CardSlotLabel :label="detail.label" />
-              <CardResultItem
-                :card="detail.card"
-                :meaning="detail.meaning"
-                :advice="detail.advice"
-                :show-image="false"
-                variant="money"
-              />
-            </article>
-            <SpreadSummary
-              class="reveal-item reveal-item--4"
-              variant="money"
-              :cards="cards"
-              :context="context"
-            />
-            <div class="reveal-item reveal-item--5 reveal-actions">
-              <DrawAgainBar back-to="/tarot" @draw-again="drawAgain" />
-            </div>
+      />
+      <section v-if="phase === 'result' && context" class="money__reading-result">
+        <RevealedCards :cards="cards" :labels="MONEY_SLOTS.map(label => ui(label))" />
+        <CardReadingPanel :key="cards.map(card => card.id).join(',')" :cards="cards" :labels="MONEY_SLOTS.map(label => ui(label))" @all-read="allRead = true">
+          <template #default="{ card, index }">
+            <CardResultItem :card="card" :meaning="cardDetails[index].meaning" :advice="cardDetails[index].advice" :show-image="false" variant="money" />
           </template>
-        </template>
-      </CardDrawAnimation>
+        </CardReadingPanel>
+        <SpreadSummary v-if="allRead" variant="money" :cards="cards" :context="context" />
+        <DrawAgainBar back-to="/tarot" @draw-again="drawAgain" />
+      </section>
 
       <Transition name="idle">
         <div v-if="phase === 'initial'" class="screen__idle money__idle">
@@ -120,15 +106,17 @@ function drawAgain() {
             :options="MONEY_CONTEXT_OPTIONS"
             @update:model-value="selectContext"
           />
-          <PrimaryButton :disabled="!context" @click="startDraw">{{ ui("Draw Cards") }}</PrimaryButton>
+          <PrimaryButton icon="coin" :disabled="!context" @click="startDraw">{{ ui("Draw Cards") }}</PrimaryButton>
           <p class="money__initial-disclaimer">{{ ui("For reflection only — this reading is not financial advice.") }}</p>
         </div>
       </Transition>
     </ScreenContent>
+    <ReadingNativeAd :paused="phase !== 'result'" />
   </main>
 </template>
 
 <style scoped>
+.money__reading-result { display: grid; gap: 24px; }
 .themed-result-screen--active .money__header {
   border-radius: var(--radius-lg);
   background: linear-gradient(135deg, rgba(9, 35, 38, 0.98), rgba(15, 52, 46, 0.98));

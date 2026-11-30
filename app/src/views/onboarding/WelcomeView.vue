@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Capacitor } from '@capacitor/core'
 import { hasAppMessages, setAppLocale } from '../../i18n'
 import {
   isPublishedLocale,
@@ -10,6 +11,8 @@ import {
 } from '../../i18n/locales'
 import { completeOnboarding } from '../../data/onboarding'
 import ChevronIcon from '../../components/common/ChevronIcon.vue'
+import OnboardingNativeAd from '../../components/ads/OnboardingNativeAd.vue'
+import { onAndroidBack } from '../../services/androidBack'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -17,12 +20,19 @@ const router = useRouter()
 const reviewing = computed(() => route.name === 'usage-guide')
 const page = ref(reviewing.value ? 1 : 0)
 const touchStartX = ref<number | null>(null)
+const nativeSupported = Capacitor.getPlatform() === 'android'
+const onboardingAd = ref<InstanceType<typeof OnboardingNativeAd> | null>(null)
+const adReserved = ref(false)
+const leaving = ref(false)
+const hasOnboardingAd = computed(() => nativeSupported && !reviewing.value)
+const compactContent = computed(() => hasOnboardingAd.value && adReserved.value)
 
 const languages = LOCALE_OPTIONS.filter(
   ({ value }) => isPublishedLocale(value) && hasAppMessages(value)
 )
 
 const flags: Record<AppLocale, string> = {
+  'zh-CN': '🇨🇳',
   en: '🇬🇧',
   vi: '🇻🇳',
   'es-419': '🇪🇸',
@@ -77,25 +87,46 @@ function selectLanguage(value: AppLocale) {
   setAppLocale(value)
 }
 
-function finish() {
+async function finish() {
+  if (leaving.value) return
+  leaving.value = true
+  await onboardingAd.value?.dispose()
   if (reviewing.value) {
-    void router.replace('/settings')
+    await router.replace('/settings')
     return
   }
 
   completeOnboarding()
-  void router.replace('/tarot')
+  await router.replace('/profile')
 }
 
-function goNext() {
+async function goNext() {
+  if (leaving.value) return
   if (isLastSlide.value) {
-    finish()
+    void finish()
     return
+  }
+  if (page.value === 0) {
+    leaving.value = true
+    // Both placements use a single native bridge. Finish clearing the language
+    // session before the introduction can mount and load its own view.
+    await onboardingAd.value?.dispose()
+    adReserved.value = false
+    leaving.value = false
   }
   page.value += 1
 }
 
-function goPrevious() {
+async function goPrevious() {
+  if (leaving.value) return
+  if (page.value === 1 && !reviewing.value) {
+    leaving.value = true
+    await onboardingAd.value?.dispose()
+    adReserved.value = false
+    page.value = 0
+    leaving.value = false
+    return
+  }
   if (page.value > (reviewing.value ? 1 : 0)) {
     page.value -= 1
     return
@@ -104,8 +135,12 @@ function goPrevious() {
 }
 
 function goToSlide(index: number) {
+  if (leaving.value) return
   page.value = index + 1
 }
+
+const removeBackHandler = onAndroidBack(goPrevious)
+onBeforeUnmount(removeBackHandler)
 
 function handleTouchStart(event: TouchEvent) {
   touchStartX.value = event.changedTouches[0]?.clientX ?? null
@@ -122,7 +157,11 @@ function handleTouchEnd(event: TouchEvent) {
 </script>
 
 <template>
-  <main class="onboarding" @touchstart.passive="handleTouchStart" @touchend.passive="handleTouchEnd">
+  <main class="onboarding" :class="{
+    'onboarding--with-ad': compactContent,
+    'onboarding--language-ad': compactContent && page === 0
+  }">
+    <div class="onboarding__pages" @touchstart.passive="handleTouchStart" @touchend.passive="handleTouchEnd">
     <Transition name="page" mode="out-in">
       <section v-if="page === 0" key="language" class="language-screen">
         <header class="language-screen__header">
@@ -133,6 +172,7 @@ function handleTouchEnd(event: TouchEvent) {
           <button
             type="button"
             class="language-screen__continue"
+            :disabled="leaving"
             :aria-label="t('common.explore')"
             @click="goNext"
           >
@@ -178,7 +218,7 @@ function handleTouchEnd(event: TouchEvent) {
           <p class="story-screen__description">{{ t(activeSlide.body) }}</p>
 
           <div class="story-screen__controls">
-            <button type="button" class="story-screen__nav" :aria-label="t('common.back')" @click="goPrevious">
+            <button type="button" class="story-screen__nav" :disabled="leaving" :aria-label="t('common.back')" @click="goPrevious">
               <ChevronIcon />
             </button>
             <nav class="story-screen__dots" :aria-label="t('onboarding.stepsTitle')">
@@ -186,6 +226,7 @@ function handleTouchEnd(event: TouchEvent) {
                 v-for="(slide, index) in slides"
                 :key="slide.key"
                 type="button"
+                :disabled="leaving"
                 :class="{ active: index === activeSlideIndex }"
                 :aria-current="index === activeSlideIndex ? 'step' : undefined"
                 :aria-label="t(slide.title)"
@@ -195,6 +236,7 @@ function handleTouchEnd(event: TouchEvent) {
             <button
               type="button"
               class="story-screen__nav"
+              :disabled="leaving"
               :aria-label="isLastSlide ? t('onboarding.start') : t('common.explore')"
               @click="goNext"
             >
@@ -204,18 +246,110 @@ function handleTouchEnd(event: TouchEvent) {
         </div>
       </section>
     </Transition>
+    </div>
+    <OnboardingNativeAd
+      v-if="hasOnboardingAd"
+      :key="page === 0 ? 'language-ad' : 'introduction-ad'"
+      ref="onboardingAd"
+      @reserved-change="adReserved = $event"
+    />
   </main>
 </template>
 
 <style scoped>
 .onboarding {
   position: relative;
+  display: flex;
   height: 100%;
   min-height: 0;
   overflow: hidden;
   color: #fff;
   background: #120b2b;
   font-family: var(--font-sans);
+  flex-direction: column;
+}
+
+.onboarding__pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.onboarding--with-ad {
+  gap: 12px;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+}
+
+.onboarding--with-ad .story-screen {
+  width: calc(100% - 24px);
+  margin: 0 12px;
+  border: 1px solid rgba(202, 169, 250, 0.1);
+  border-radius: 22px;
+}
+
+.onboarding--with-ad .story-screen__veil {
+  background: linear-gradient(180deg, transparent 8%, rgba(17, 8, 39, 0.24) 32%, #160d32 80%);
+}
+
+.onboarding--with-ad .story-screen__content {
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 10px 16px 12px;
+}
+
+.onboarding--with-ad .story-screen__content h1 {
+  font-size: clamp(20px, 5.6vw, 26px);
+  line-height: 1.22;
+}
+
+.onboarding--with-ad .story-screen__description {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.onboarding--with-ad .story-screen__controls {
+  margin-top: 10px;
+}
+
+.onboarding--language-ad .language-screen {
+  padding: 4px 18px 0;
+}
+
+.onboarding--language-ad .language-screen__header {
+  gap: 12px;
+  padding-bottom: 10px;
+}
+
+.onboarding--language-ad .language-screen__header h1 {
+  font-size: clamp(24px, 7vw, 30px);
+}
+
+.onboarding--language-ad .language-screen__header p:last-child {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+.onboarding--language-ad .language-list {
+  flex: 1;
+  padding-bottom: 4px;
+}
+
+.onboarding--language-ad .language-list label {
+  min-height: 48px;
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  grid-template-columns: 34px minmax(0, 1fr) 24px;
+  gap: 10px;
+  border-radius: 14px;
+}
+
+.onboarding--language-ad .language-list__flag {
+  width: 32px;
+  height: 32px;
+  font-size: 23px;
 }
 
 button,
@@ -307,7 +441,7 @@ label {
   z-index: 1;
   min-height: 0;
   margin: 0;
-  padding: 0 2px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 18px);
   overflow-y: auto;
   border: 0;
   scrollbar-width: none;
@@ -345,7 +479,6 @@ label {
   border-color: rgba(237, 219, 255, 0.58);
   background: linear-gradient(105deg, #b894ff, #7852ec);
   box-shadow: 0 12px 28px rgba(87, 50, 176, 0.34);
-  transform: translateY(-1px);
 }
 
 .language-list input {
@@ -399,7 +532,11 @@ label {
   font-weight: 800;
 }
 
-.language-list label:focus-within,
+.language-list label:focus-within {
+  outline: 2px solid #f4d98d;
+  outline-offset: -4px;
+}
+
 .language-screen__continue:focus-visible,
 .story-screen__nav:focus-visible,
 .story-screen__dots button:focus-visible {

@@ -31,6 +31,34 @@
 
 /* Result backgrounds share one transition rhythm while each spread keeps its
    own palette. The overlay sits inside `.screen`'s isolated stacking context. */
+
+/* Once a reading has a native footer, keep its read action close to the cards. */
+.app-shell.app-shell--reading-native .daily__oracle { width: min(30vw, 110px); }
+.app-shell.app-shell--reading-native .revealed-cards { margin-bottom: 0; }
+.app-shell.app-shell--reading-native :is(.love__reading-result, .money__reading-result, .yesno__reading-result) { gap: 8px; }
+.app-shell.app-shell--reading-native .revealed-cards img { height: 80px; aspect-ratio: 5/7; }
+.app-shell.app-shell--reading-native .revealed-cards strong { display: none; }
+.app-shell.app-shell--reading-native .card-reading-panel { gap: 10px; }
+.app-shell.app-shell--reading-native .card-reading-panel:not(.is-reading) .card-reading-panel__name { display: none; }
+.app-shell.app-shell--reading-native .read-card-button { min-height: 56px; }
+.app-shell.app-shell--reading-native .read-card-button small { display: block; }
+.app-shell.app-shell--reading-native .card-reading-panel__tabs button { min-height: 36px; padding: 6px 10px; font-size: 11px; }
+.app-shell.app-shell--reading-native .yearly { gap: 8px; }
+.app-shell.app-shell--reading-native .yearly__period,
+.app-shell.app-shell--reading-native .yearly__counter,
+.app-shell.app-shell--reading-native .yearly__dots { display: none; }
+.app-shell.app-shell--reading-native .yearly__slide-image { width: auto; height: 80px; object-fit: contain; }
+.app-shell.app-shell--reading-native .yearly__carousel { padding-block: 4px; }
+.app-shell.app-shell--reading-native .spread__reading { gap: 12px; }
+.app-shell.app-shell--reading-native .selection-board:has(.is-finished) .selection-board__progress { display: none; }
+/* Draw screens: compact the idle step and the card fan above the native footer. */
+.app-shell.app-shell--reading-native .screen__idle { gap: var(--space-3); }
+.app-shell.app-shell--reading-native .screen-content--spread .screen-content__inner { gap: 16px; }
+.app-shell.app-shell--reading-native .screen__intro { font-size: 13px; line-height: 1.5; }
+.app-shell.app-shell--reading-native .selection-board__fan:not(.is-finished) { min-height: 160px; padding-top: 20px; }
+.app-shell.app-shell--reading-native .selection-board__fan.is-finished { padding-top: 0; }
+.app-shell.app-shell--reading-native .is-finished .selection-board__candidate.is-picked .selection-board__art { width: auto; height: 80px; margin-inline: auto; }
+.app-shell.app-shell--reading-native .is-finished .selection-board__caption { min-height: 26px; font-size: 10px; }
 .themed-result-screen {
   position: relative;
 }

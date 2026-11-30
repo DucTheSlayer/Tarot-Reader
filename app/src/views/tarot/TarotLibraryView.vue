@@ -5,6 +5,7 @@ import MysticalBackground from '../../components/common/MysticalBackground.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import { useCardStore } from '../../stores/cardStore'
 import type { TarotCard, TarotSuit } from '../../types/tarotCard'
+import { openCardDetails } from '../../services/cardDetails'
 
 type LibraryFilter = 'all' | 'major' | TarotSuit
 
@@ -78,11 +79,11 @@ function thumbnailPath(image: string): string {
 
     <div class="library__scroll">
       <div v-if="visibleCards.length" class="library__grid">
-        <router-link
+        <button type="button"
           v-for="(card, index) in visibleCards"
           :key="card.id"
-          :to="`/tarot/library/${card.id}`"
           class="library-card"
+          @click="openCardDetails(card)"
         >
           <div class="library-card__image-wrap">
             <img
@@ -100,7 +101,7 @@ function thumbnailPath(image: string): string {
             <span>{{ cardCategory(card) }}</span>
             <strong>{{ card.name }}</strong>
           </div>
-        </router-link>
+        </button>
       </div>
 
       <div v-else class="library__empty">
@@ -198,6 +199,10 @@ function thumbnailPath(image: string): string {
 }
 
 .library-card {
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   overflow: hidden;
   border: 1px solid rgba(230, 199, 107, 0.32);
   border-radius: var(--radius-md);

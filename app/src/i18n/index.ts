@@ -1,5 +1,6 @@
 import { createI18n, type LocaleMessageValue, type VueMessageType } from 'vue-i18n'
 import { readLocale, saveLocale, type AppLocale } from './localePreference'
+import { syncCompanySdkLocale } from '../services/companySdk'
 
 type MessageTree = Record<string, LocaleMessageValue<VueMessageType>>
 
@@ -29,7 +30,7 @@ function browserStorage(): Storage | undefined {
 
 export const i18n = createI18n({
   legacy: false,
-  locale: readLocale(browserStorage(), typeof navigator === 'undefined' ? [] : [navigator.language]),
+  locale: readLocale(browserStorage()),
   fallbackLocale: 'en',
   messages
 })
@@ -37,6 +38,7 @@ export const i18n = createI18n({
 export function setAppLocale(locale: AppLocale) {
   i18n.global.locale.value = locale
   saveLocale(browserStorage(), locale)
+  syncCompanySdkLocale(locale)
   if (typeof document !== 'undefined') document.documentElement.lang = locale
 }
 

@@ -6,7 +6,9 @@ import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import PeriodTabs from '../../components/zodiac/PeriodTabs.vue'
 import ZodiacSignPicker from '../../components/zodiac/ZodiacSignPicker.vue'
 import ZodiacHologram from '../../components/zodiac/ZodiacHologram.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
 import { useZodiacStore } from '../../stores/zodiacStore'
+import { openDetailAfterAd } from '../../services/cardDetails'
 import type { HoroscopePeriod, ZodiacSign } from '../../types/zodiac'
 
 const zodiacStore = useZodiacStore()
@@ -31,10 +33,13 @@ const sections = computed(() => {
   ]
 })
 
-async function chooseSign(sign: ZodiacSign) {
-  selectedSign.value = sign
-  await nextTick()
-  resultHeading.value?.focus()
+// The reading opens after one ad attempt; no fill still opens it.
+function chooseSign(sign: ZodiacSign) {
+  void openDetailAfterAd(async () => {
+    selectedSign.value = sign
+    await nextTick()
+    resultHeading.value?.focus()
+  })
 }
 </script>
 
@@ -118,6 +123,7 @@ async function chooseSign(sign: ZodiacSign) {
         </Transition>
       </template>
     </div>
+    <ReadingNativeAd />
   </main>
 </template>
 

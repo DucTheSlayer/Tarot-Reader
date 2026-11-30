@@ -1,10 +1,11 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "com.zl.eye.reading"
+    namespace = "com.zl.ob.tarot.zodiac.pocket"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.zl.eye.reading"
+        applicationId "com.zl.ob.tarot.zodiac.pocket"
+        manifestPlaceholders = [admobAppId: "ca-app-pub-8467610367562059~4715426549"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -37,6 +38,12 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // App-owned loading ad views use the same SDK versions as @alf/app-sdk.
+    implementation 'com.google.android.gms:play-services-ads:25.4.0'
+    implementation 'com.applovin:applovin-sdk:13.6.3'
+    // MREC_Meta is requested through AdMob mediation, so it needs Google's
+    // Meta adapter in addition to the MAX Meta adapter shipped by ALF.
+    implementation 'com.google.ads.mediation:facebook:6.22.0.1'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -44,3 +51,12 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

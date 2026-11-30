@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "659896885597",
+    "project_id": "tarot-zodiac-pocket-zone",
+    "storage_bucket": "tarot-zodiac-pocket-zone.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:659896885597:android:a5b333a28e08d728e648b4",
+        "android_client_info": {
+          "package_name": "com.zl.ob.tarot.zodiac.pocket"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRcfmMKDHEJzheMm2pLI7-jqtvbR376vU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

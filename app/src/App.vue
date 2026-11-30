@@ -4,6 +4,23 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useCardStore } from './stores/cardStore'
 import { useZodiacStore } from './stores/zodiacStore'
+import AdBannerHost from './components/ads/AdBannerHost.vue'
+import LoadingAdHost from './components/ads/LoadingAdHost.vue'
+import CardDetailAdHost from './components/ads/CardDetailAdHost.vue'
+import InteractionAdHost from './components/ads/InteractionAdHost.vue'
+import { interactionAd } from './services/interactionAdvertising'
+import { readingNativeReserved } from './services/readingAdState'
+import { markCompanySdkFirstScreenShown } from './services/companySdk'
+import {
+  cancelLoadingAdvertising,
+  finishLoadingAdvertisingForContent,
+  loadingAdFinished,
+  loadingAdReserved
+} from './services/loadingAdvertising'
+import {
+  showStartupInterstitialAfterLoading,
+  startupInterstitialFinished
+} from './services/startupInterstitial'
 
 const { t } = useI18n()
 const cardStore = useCardStore()
@@ -13,10 +30,13 @@ const route = useRoute()
 const isHome = computed(() => route.name === 'tarot-home' || route.name === 'zodiac-home')
 const requiresCards = computed(() => isHome.value || route.meta.requiresCards === true)
 const requiresZodiac = computed(() => isHome.value || route.meta.requiresZodiac === true)
-const isReady = computed(() =>
+const dataReady = computed(() =>
+  route.matched.length > 0 &&
   (!requiresCards.value || cardStore.status.value === 'ready') &&
   (!requiresZodiac.value || zodiacStore.status.value === 'ready')
 )
+const contentReady = computed(() => dataReady.value && loadingAdFinished.value)
+const isReady = computed(() => contentReady.value && startupInterstitialFinished.value)
 const hasError = computed(() =>
   (requiresCards.value && cardStore.status.value === 'error') ||
   (requiresZodiac.value && zodiacStore.status.value === 'error')
@@ -26,6 +46,15 @@ const errorMessage = computed(
     ? cardStore.errorMessage.value
     : zodiacStore.errorMessage.value
 )
+
+watch([dataReady, hasError], ([ready, error]) => {
+  if (error) cancelLoadingAdvertising()
+  else if (ready) finishLoadingAdvertisingForContent()
+}, { immediate: true, flush: 'sync' })
+
+watch([contentReady, hasError], ([ready, error]) => {
+  if (ready && !error) void showStartupInterstitialAfterLoading()
+}, { immediate: true })
 
 const loadingProgress = ref(8)
 let progressTimer: ReturnType<typeof setInterval> | undefined
@@ -38,6 +67,7 @@ function stopProgressTimer() {
 
 watch([isReady, hasError], ([ready, error]) => {
   stopProgressTimer()
+  if (ready && !error) markCompanySdkFirstScreenShown()
   if (ready || error) return
 
   loadingProgress.value = 8
@@ -59,13 +89,14 @@ function retryDatabase() {
 </script>
 
 <template>
-  <div v-if="isReady" class="app-shell">
-    <div class="app-shell__content">
+  <div v-if="isReady" class="app-shell" :class="{ 'app-shell--reading-native': readingNativeReserved }">
+    <div class="app-shell__content" :inert="!!interactionAd">
       <RouterView />
     </div>
+    <AdBannerHost />
   </div>
 
-  <main v-else class="database-state">
+  <main v-else class="database-state" :class="{ 'database-state--with-ad': loadingAdReserved && !hasError }">
     <div class="database-state__stars" aria-hidden="true" />
     <div class="database-state__zodiac" aria-hidden="true" />
     <div class="database-state__panel" role="status" aria-live="polite">
@@ -80,8 +111,9 @@ function retryDatabase() {
       <template v-else>
         <div class="database-state__identity">
           <img class="database-state__icon" src="/assets/branding/app-icon.png" alt="" />
-          <h1>Tarot Zodiac Pocket</h1>
+          <h1>Tarot Zodiac Pocket Zone</h1>
         </div>
+        <LoadingAdHost v-if="!loadingAdFinished && route.matched.length > 0" />
         <div class="database-state__loader">
           <p class="database-state__loading-label">
             {{ t('database.loadingTitle') }} ({{ loadingProgress }}%)…
@@ -100,6 +132,8 @@ function retryDatabase() {
       </template>
     </div>
   </main>
+  <CardDetailAdHost />
+  <InteractionAdHost />
 </template>
 
 <style scoped>
@@ -188,6 +222,31 @@ function retryDatabase() {
 .database-state__identity {
   margin: auto 0;
   transform: translateY(6vh);
+}
+
+.database-state--with-ad {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.database-state--with-ad .database-state__panel {
+  gap: 16px;
+}
+
+.database-state--with-ad .database-state__identity {
+  flex: 1;
+  margin: 0;
+  padding: 12px 0;
+  transform: none;
+}
+
+.database-state--with-ad .database-state__icon {
+  width: clamp(64px, 14vh, 108px);
+  margin-bottom: 12px;
+}
+
+.database-state--with-ad .database-state__loader {
+  padding-bottom: 0;
 }
 
 .database-state__icon {

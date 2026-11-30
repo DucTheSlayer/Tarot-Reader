@@ -5,20 +5,28 @@ import { LOCALE_STORAGE_KEY, readLocale, resolveLocale, saveLocale } from './loc
 import { normalizeSupportedLocale } from './locales'
 
 describe('language preference', () => {
-  it('uses the saved choice before device language', () => {
-    expect(resolveLocale('en', ['vi-VN'])).toBe('en')
-    expect(resolveLocale('vi', ['en-US'])).toBe('vi')
+  it('keeps the saved language choice', () => {
+    expect(resolveLocale('en')).toBe('en')
+    expect(resolveLocale('vi')).toBe('vi')
+    expect(resolveLocale('zh-CN')).toBe('zh-CN')
+    expect(resolveLocale('fr-FR')).toBe('fr')
   })
-  it('detects Vietnamese and falls back to English', () => {
-    expect(resolveLocale(null, ['vi-VN'])).toBe('vi')
-    expect(resolveLocale('invalid', ['VI_vn'])).toBe('vi')
+  it('defaults to English without a valid saved choice', () => {
+    expect(resolveLocale(null)).toBe('en')
+    expect(resolveLocale('invalid')).toBe('en')
+    expect(resolveLocale('ru-RU')).toBe('en')
+    expect(resolveLocale('zh-TW')).toBe('en')
+    expect(readLocale(undefined)).toBe('en')
+    expect(readLocale({ getItem: () => null })).toBe('en')
+  })
+  it('normalizes supported language codes', () => {
     expect(normalizeSupportedLocale('fr-FR')).toBe('fr')
     expect(normalizeSupportedLocale('es-MX')).toBe('es-419')
     expect(normalizeSupportedLocale('pt-PT')).toBe('pt-BR')
     expect(normalizeSupportedLocale('zh-Hant-TW')).toBe('zh-TW')
-    expect(resolveLocale(null, ['fr-FR'])).toBe('fr')
-    expect(resolveLocale(null, ['ru-RU'])).toBe('en')
-    expect(resolveLocale(null, [])).toBe('en')
+    expect(normalizeSupportedLocale('zh')).toBe('zh-CN')
+    expect(normalizeSupportedLocale('zh_Hans_CN')).toBe('zh-CN')
+    expect(normalizeSupportedLocale('zh-SG')).toBe('zh-CN')
   })
   it('persists and restores the selected language', () => {
     const values = new Map<string, string>()
@@ -28,14 +36,14 @@ describe('language preference', () => {
     }
     saveLocale(storage, 'vi')
     expect(values.get(LOCALE_STORAGE_KEY)).toBe('vi')
-    expect(readLocale(storage, ['en-US'])).toBe('vi')
+    expect(readLocale(storage)).toBe('vi')
   })
   it('still works when browser storage is blocked', () => {
     const storage = {
       getItem: () => { throw new Error('blocked') },
       setItem: () => { throw new Error('blocked') }
     }
-    expect(readLocale(storage, ['vi-VN'])).toBe('vi')
+    expect(readLocale(storage)).toBe('en')
     expect(() => saveLocale(storage, 'en')).not.toThrow()
   })
   it('has matching nonempty translation keys in both languages', () => {

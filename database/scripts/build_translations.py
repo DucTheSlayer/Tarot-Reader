@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TRANSLATIONS = ROOT / "database" / "translations"
 OUTPUT = ROOT / "database" / "seeds" / "004_translations.sql"
 LEGACY_VI_OUTPUT = ROOT / "database" / "seeds" / "003_translations_vi.sql"
-SUPPORTED_LOCALES = ("vi", "es-419", "pt-BR", "id", "hi", "th", "fr", "de", "ja", "ko", "zh-TW")
+SUPPORTED_LOCALES = ("vi", "es-419", "pt-BR", "id", "hi", "th", "fr", "de", "ja", "ko", "zh-CN", "zh-TW")
+CHINESE_MIGRATION = ROOT / "database" / "migrations" / "010_add_simplified_chinese.sql"
 CARD_FIELDS = ("name", "meaning", "advice", "yesNoMeaning")
 SIGN_FIELDS = ("name", "dateRange", "rulingPlanet", "summary", "originStory", "traits", "strengths", "challenges", "compatibleSigns", "reflectionPrompt")
 HOROSCOPE_FIELDS = ("overview", "love", "career", "finance", "wellbeing", "guidance")
@@ -129,12 +130,20 @@ if __name__ == "__main__":
     import sys
     generated = generate()
     legacy_vi_generated = generate({"vi"})
+    chinese_generated = generate({"zh-CN"}).replace(
+        "BEGIN;", "BEGIN;\n" + "\n".join(
+            f"DELETE FROM {table} WHERE locale = 'zh-CN';"
+            for table in ("card_translations", "zodiac_translations", "horoscope_translations")
+        )
+    ).replace("COMMIT;", "PRAGMA user_version = 10;\nCOMMIT;")
     if "--check" in sys.argv:
         assert OUTPUT.read_text(encoding="utf-8") == generated, "Run python ../database/scripts/build_translations.py to refresh the translation seed"
         assert LEGACY_VI_OUTPUT.read_text(encoding="utf-8") == legacy_vi_generated, "Run python ../database/scripts/build_translations.py to refresh the legacy Vietnamese translation seed"
+        assert CHINESE_MIGRATION.read_text(encoding="utf-8") == chinese_generated, "Run build_translations.py to refresh the Chinese migration"
         print("PASS: translation seed matches source JSON")
     else:
         OUTPUT.write_text(generated, encoding="utf-8", newline="\n")
         LEGACY_VI_OUTPUT.write_text(legacy_vi_generated, encoding="utf-8", newline="\n")
+        CHINESE_MIGRATION.write_text(chinese_generated, encoding="utf-8", newline="\n")
         print(f"Generated {OUTPUT}")
         print(f"Generated {LEGACY_VI_OUTPUT}")

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ui } from '../../i18n/reading'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getCardOfTheDay, toDateKey } from '../../data/cardOfTheDay'
 import {
   buildDailyFortune,
@@ -8,10 +8,19 @@ import {
 } from '../../data/dailyReading'
 import { getCardsSnapshot } from '../../stores/cardStore'
 import { drawCardsFromDeck } from '../../composables/useDrawCards'
+import {
+  showRewardedAd,
+  warmRewardedAd,
+  type RewardedQaResult
+} from '../../services/advertising'
 import type { TarotCard } from '../../types/tarotCard'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
+import CardReadingPanel from '../../components/common/CardReadingPanel.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import ButtonIcon from '../../components/common/ButtonIcon.vue'
+import { openCardDetails } from '../../services/cardDetails'
 
 const today = new Date()
 const dateKey = toDateKey(today)
@@ -35,6 +44,10 @@ function hasRevealedToday(): boolean {
 
 const restoredReveal = hasRevealedToday()
 const revealed = ref(restoredReveal)
+const flipping = ref(false)
+let flipTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => clearTimeout(flipTimer))
+const clarityAllRead = ref(false)
 const restoredClarificationSpreads = restoreClarificationSpreads()
 const clarificationSpreads = ref<TarotCard[][]>(restoredClarificationSpreads)
 const activeClarificationIndex = ref(Math.max(0, restoredClarificationSpreads.length - 1))
@@ -42,6 +55,11 @@ const clarificationCards = computed(() => clarificationSpreads.value[activeClari
 const canUnlockAnotherReading = computed(
   () => clarificationSpreads.value.length < MAX_DAILY_CLARITY_READINGS
 )
+const rewardState = ref<'idle' | 'loading' | 'skipped' | 'unavailable'>('idle')
+
+onMounted(() => {
+  warmRewardedAd()
+})
 
 function saveClarificationSpreads(spreads: TarotCard[][]): void {
   if (typeof window === 'undefined') return
@@ -52,7 +70,7 @@ function saveClarificationSpreads(spreads: TarotCard[][]): void {
       spreads: spreads.map((spread) => spread.map(({ id }) => id))
     }))
   } catch {
-    // Keep the spreads available for the current session.
+    // Keep the earned spreads available for the current session.
   }
 }
 
@@ -130,13 +148,35 @@ function grantClarificationSpread(): void {
   if (drawnCards.length < 3) return
 
   clarificationSpreads.value = [...clarificationSpreads.value, drawnCards]
+  clarityAllRead.value = false
   activeClarificationIndex.value = clarificationSpreads.value.length - 1
   saveClarificationSpreads(clarificationSpreads.value)
+}
+
+async function unlockClarificationSpread(): Promise<void> {
+  if (rewardState.value === 'loading' || !canUnlockAnotherReading.value) return
+  rewardState.value = 'loading'
+
+  try {
+    const started = await showRewardedAd((result: RewardedQaResult) => {
+      if (result === 'rewarded') {
+        grantClarificationSpread()
+        rewardState.value = 'idle'
+      } else {
+        rewardState.value = 'skipped'
+      }
+    })
+    if (!started) rewardState.value = 'unavailable'
+  } catch (error) {
+    console.warn('Rewarded clarification ad failed.', error)
+    rewardState.value = 'unavailable'
+  }
 }
 
 function showClarificationSpread(index: number): void {
   if (index < 0 || index >= clarificationSpreads.value.length) return
   activeClarificationIndex.value = index
+  clarityAllRead.value = false
 }
 
 function clarificationMessage(clarificationCard: TarotCard, index: number): string {
@@ -172,6 +212,8 @@ function revealCard() {
   if (revealed.value) return
 
   revealed.value = true
+  flipping.value = true
+  flipTimer = setTimeout(() => { flipping.value = false }, 700)
 
   try {
     window.localStorage.setItem(revealedStorageKey, dateKey)
@@ -225,9 +267,9 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
               'daily__card--revealed': revealed,
               'daily__card--restored': restoredReveal
             }"
-            :disabled="revealed"
+            :disabled="flipping"
             :aria-label="revealed ? card.name : ui('Reveal today’s card')"
-            @click="revealCard"
+            @click="revealed ? openCardDetails(card) : revealCard()"
           >
             <span class="daily__card-inner">
               <span class="daily__face daily__face--back">
@@ -244,12 +286,13 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
           <div v-if="!revealed" key="prompt" class="daily__prompt">
             <p>{{ ui("Your message for today is waiting.") }}</p>
             <div class="daily__action">
-              <PrimaryButton @click="revealCard">{{ ui("Reveal Card") }}</PrimaryButton>
+              <PrimaryButton icon="reveal" @click="revealCard">{{ ui("Reveal Card") }}</PrimaryButton>
             </div>
           </div>
 
-          <div v-else key="result" class="daily__result" aria-live="polite">
-            <h2 class="daily__name">{{ card.name }}</h2>
+          <div v-else-if="!flipping" key="result" class="daily__result" aria-live="polite">
+            <CardReadingPanel :cards="[card]">
+            <template #default>
 
             <section class="daily__section daily__section--meaning">
               <h3>{{ ui("Deeper meaning") }}</h3>
@@ -261,14 +304,14 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                 <span>{{ ui("Energy") }}</span>
                 <p>{{ card.yesNoMeaning }}</p>
               </div>
-              <router-link
+              <button type="button"
                 class="daily__detail-link"
-                :to="{ path: `/tarot/library/${card.id}`, query: { from: '/tarot/daily' } }"
+                @click="openCardDetails(card)"
               >
-                <span aria-hidden="true">✦</span>
+                <ButtonIcon name="card" />
                 {{ ui("Card detail") }}
-                <span aria-hidden="true">→</span>
-              </router-link>
+                <ButtonIcon name="chevron" />
+              </button>
             </section>
 
             <section class="daily__fortune" :aria-label='ui("Today’s fortune")'>
@@ -310,9 +353,10 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
               </div>
             </section>
 
-            <section class="daily__clarification">
+            <section class="daily__reward">
               <template v-if="clarificationCards.length === 3">
-                <p class="daily__clarification-kicker">{{ ui("Your 4-card daily deep reading") }}</p>
+                <p class="daily__reward-kicker">{{ ui("Your 4-card daily deep reading") }}</p>
+                <p class="daily__reward-intro">{{ ui("Today’s card is the anchor; the three rewarded cards deepen its message.") }}</p>
                 <div class="daily__anchor">
                   <img :src="card.image" :alt="card.name" />
                   <div>
@@ -338,63 +382,59 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
                     {{ ui('Reading {number}', { number: index + 1 }) }}
                   </button>
                 </div>
-                <div class="daily__clarity-cards">
-                  <article
-                    v-for="(clarificationCard, index) in clarificationCards"
-                    :key="clarificationCard.id"
-                    class="daily__clarity-card"
-                  >
-                    <span>{{ index + 1 }} · {{ ui(clarificationRoles[index]) }}</span>
-                    <img :src="clarificationCard.image" :alt="clarificationCard.name" />
-                    <h3>{{ clarificationCard.name }}</h3>
-                  </article>
-                </div>
-                <div class="daily__clarity-reading">
-                  <article
-                    v-for="(clarificationCard, index) in clarificationCards"
-                    :key="`${clarificationCard.id}-reading`"
-                  >
-                    <h4>{{ ui(clarificationRoles[index]) }}</h4>
-                    <p>{{ clarificationMessage(clarificationCard, index) }}</p>
-                  </article>
-                </div>
-                <div class="daily__clarity-summary">
+                <CardReadingPanel :key="clarificationCards.map(card => card.id).join(',')" :cards="clarificationCards" :labels="clarificationRoles.map(label => ui(label))" flip-cards @all-read="clarityAllRead = true">
+                  <template #default="{ card: clarificationCard, index }"><p>{{ clarificationMessage(clarificationCard, index) }}</p></template>
+                </CardReadingPanel>
+                <div v-if="clarityAllRead" class="daily__clarity-summary">
                   <span>{{ ui("How the cards connect") }}</span>
                   <p>{{ clarificationSummary() }}</p>
                 </div>
-                <div v-if="canUnlockAnotherReading" class="daily__clarification-more">
+                <div v-if="canUnlockAnotherReading" class="daily__reward-more">
                   <h4>{{ ui("Want another perspective?") }}</h4>
-                  <p>{{ ui("Deepen today’s card with 3 supporting cards") }}</p>
+                  <p>{{ ui("Watch another short ad to draw a fresh 3-card clarity spread.") }}</p>
                   <PrimaryButton
-                    @click="grantClarificationSpread"
+                    :icon="rewardState === 'loading' ? 'waiting' : 'ad'"
+                    :disabled="rewardState === 'loading'"
+                    @click="unlockClarificationSpread"
                   >
-                    {{ ui("Draw 3 Cards") }}
+                    {{ rewardState === 'loading' ? ui("Preparing ad...") : ui("Watch ad and draw another spread") }}
                   </PrimaryButton>
                 </div>
-                <p v-else class="daily__clarification-complete">
+                <p v-else class="daily__reward-complete">
                   {{ ui("You have unlocked all {limit} clarity readings for today.", { limit: MAX_DAILY_CLARITY_READINGS }) }}
                 </p>
               </template>
               <template v-else>
-                <p class="daily__clarification-kicker">{{ ui("Your 3-card clarity spread") }}</p>
+                <p class="daily__reward-kicker">{{ ui("Rewarded reading") }}</p>
                 <h3>{{ ui("Deepen today’s card with 3 supporting cards") }}</h3>
-                <p>{{ ui("Three cards reveal what sits behind this energy and how to work with it today.") }}</p>
-                <div class="daily__clarification-preview" aria-hidden="true">
+                <p>{{ ui("Watch a short ad to uncover what lies behind today’s card, what supports or challenges it, and one action for today.") }}</p>
+                <div class="daily__reward-preview" aria-hidden="true">
                   <span v-for="index in 3" :key="index">{{ index }}</span>
                 </div>
                 <PrimaryButton
-                  @click="grantClarificationSpread"
+                  :icon="rewardState === 'loading' ? 'waiting' : 'ad'"
+                  :disabled="rewardState === 'loading'"
+                  @click="unlockClarificationSpread"
                 >
-                  {{ ui("Draw 3 Cards") }}
+                  {{ rewardState === 'loading' ? ui("Preparing ad...") : ui("Watch ad and unlock 3 cards") }}
                 </PrimaryButton>
               </template>
+              <p v-if="rewardState === 'skipped'" class="daily__reward-status">
+                {{ ui("The video was closed before the reward was earned.") }}
+              </p>
+              <p v-else-if="rewardState === 'unavailable'" class="daily__reward-status">
+                {{ ui("No ad is available right now. Please try again.") }}
+              </p>
             </section>
 
             <p class="daily__note">{{ ui("Your card changes tomorrow.") }}</p>
+            </template>
+            </CardReadingPanel>
           </div>
         </Transition>
       </article>
     </ScreenContent>
+    <ReadingNativeAd :paused="!revealed || flipping || rewardState === 'loading'" />
   </main>
 </template>
 
@@ -610,6 +650,10 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
 }
 
 .daily__detail-link {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -742,7 +786,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
   font-size: 12px;
 }
 
-.daily__clarification {
+.daily__reward {
   width: 100%;
   padding: var(--space-4);
   border: 1px solid rgba(230, 199, 107, 0.32);
@@ -751,21 +795,25 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
   text-align: left;
 }
 
-.daily__clarification > h3,
-.daily__clarification-kicker,
+.daily__reward > h3,
+.daily__reward-kicker,
 .daily__clarity-card h3 {
   color: var(--color-gold);
   font-family: var(--font-sans);
   font-size: 14px;
 }
 
-.daily__clarification > p:not(.daily__clarification-kicker),
+.daily__reward > p:not(.daily__reward-kicker),
 .daily__clarity-reading p,
 .daily__clarity-summary p {
   margin-top: var(--space-2);
   color: var(--color-text-muted);
   font-size: 13px;
   line-height: 1.6;
+}
+
+.daily__reward-intro {
+  margin-top: var(--space-1) !important;
 }
 
 .daily__anchor {
@@ -859,7 +907,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
   outline-offset: 2px;
 }
 
-.daily__clarification-preview {
+.daily__reward-preview {
   display: grid;
   grid-template-columns: repeat(3, 42px);
   justify-content: center;
@@ -867,7 +915,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
   margin: var(--space-3) 0;
 }
 
-.daily__clarification-preview span {
+.daily__reward-preview span {
   display: grid;
   aspect-ratio: 300 / 420;
   place-items: center;
@@ -947,7 +995,7 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
   background: color-mix(in srgb, var(--color-gold-soft) 70%, transparent);
 }
 
-.daily__clarification-more {
+.daily__reward-more {
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-4);
@@ -955,24 +1003,28 @@ function fortuneMessage(aspect: DailyFortuneAspect): string {
   border-top: 1px solid rgba(230, 199, 107, 0.2);
 }
 
-.daily__clarification-more h4 {
+.daily__reward-more h4 {
   color: var(--color-gold);
   font-family: var(--font-sans);
   font-size: 14px;
 }
 
-.daily__clarification-more p,
-.daily__clarification-complete {
+.daily__reward-more p,
+.daily__reward-complete {
   color: var(--color-text-muted);
   font-size: 12.5px;
   line-height: 1.55;
 }
 
-.daily__clarification-complete {
+.daily__reward-complete {
   margin-top: var(--space-4);
   padding-top: var(--space-3);
   border-top: 1px solid rgba(230, 199, 107, 0.2);
   text-align: center;
+}
+
+.daily__reward-status {
+  color: var(--color-danger) !important;
 }
 
 .daily-content-enter-active,

@@ -12,14 +12,22 @@ import DrawAgainBar from '../../components/common/DrawAgainBar.vue'
 import ScreenHeader from '../../components/common/ScreenHeader.vue'
 import ScreenContent from '../../components/common/ScreenContent.vue'
 import PrimaryButton from '../../components/common/PrimaryButton.vue'
+import ReadingNativeAd from '../../components/ads/ReadingNativeAd.vue'
+import ReadCardButton from '../../components/common/ReadCardButton.vue'
+import { openCardDetails } from '../../services/cardDetails'
 
 function browserStorage(kind: 'sessionStorage' | 'localStorage'): Storage | undefined {
   try { return window[kind] } catch { return undefined }
 }
 const selection = useCardSelection(getCardsSnapshot(), 3, browserStorage('sessionStorage'))
+const readingBody = ref<HTMLElement | null>(null)
 const { snapshot, candidates, cards, phase: drawPhase } = selection
 // A saved reading must never bypass the question step on a fresh entry.
 const hasStarted = ref(false)
+const allRead = ref(false)
+const readyToRead = ref(false)
+// Each new deck gets a fresh native session; question/select/result share one.
+const drawRound = ref(0)
 const phase = computed(() => hasStarted.value ? drawPhase.value : 'initial')
 const root = ref<HTMLElement | null>(null)
 const question = ref(snapshot.value?.question ?? '')
@@ -41,6 +49,7 @@ const suggestedQuestions = computed(() => [
 function startDraw() {
   if (!canStart.value || phase.value !== 'initial') return
   selection.start(question.value, mode.value)
+  allRead.value = false
   hasStarted.value = true
   scrollToTop()
 }
@@ -51,15 +60,24 @@ function chooseMode(value: DrawMode) {
 }
 
 function drawAgain() {
+  allRead.value = false
+  drawRound.value += 1
   selection.start(trimmedQuestion.value, mode.value)
   scrollToTop()
 }
 
 function changeQuestion() {
+  allRead.value = false
   question.value = snapshot.value?.question ?? trimmedQuestion.value
   hasStarted.value = false
   selection.reset()
   scrollToTop()
+}
+
+async function readCards() {
+  allRead.value = true
+  await nextTick()
+  readingBody.value?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 
 async function scrollToTop() {
@@ -68,6 +86,15 @@ async function scrollToTop() {
 }
 
 let revealTimer: ReturnType<typeof setTimeout> | undefined
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+watch(phase, value => {
+  clearTimeout(settleTimer)
+  readyToRead.value = false
+  if (value === 'result') {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) readyToRead.value = true
+    else settleTimer = setTimeout(() => { readyToRead.value = true }, 520)
+  }
+})
 watch(() => [phase.value, snapshot.value?.mode, snapshot.value?.revealed.length], () => {
   if (revealTimer) clearTimeout(revealTimer)
   if (phase.value !== 'revealing') return
@@ -85,7 +112,7 @@ watch(() => [phase.value, snapshot.value?.mode, snapshot.value?.revealed.length]
     if (next >= 0) selection.reveal(next)
   }, 650)
 }, { immediate: true })
-onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
+onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer); clearTimeout(settleTimer) })
 </script>
 
 <template>
@@ -104,17 +131,14 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
             :manual="snapshot.mode === 'manual'"
             @select="selection.select"
             @deselect="selection.deselect"
+            @detail="readyToRead && openCardDetails(cards[$event])"
           />
           <template v-if="phase === 'result'">
-            <div class="spread__cards reveal-item reveal-item--2">
-              <CardResultItem
-                v-for="card in cards"
-                :key="card.id"
-                :card="card"
-                :show-image="false"
-              />
+            <ReadCardButton v-if="readyToRead && !allRead" class="spread__read" :subtitle="cards.map(card => card.name).join(' · ')" @click="readCards" />
+            <div v-if="allRead" ref="readingBody" class="spread__cards">
+              <CardResultItem v-for="card in cards" :key="card.id" :card="card" :show-image="false" />
             </div>
-            <section class="spread__message reveal-item reveal-item--3">
+            <section v-if="allRead" class="spread__message reveal-item reveal-item--3">
               <p class="spread__message-eyebrow">{{ ui("Combined message") }}</p>
               <p class="spread__message-body">{{ combinedMessage }}</p>
             </section>
@@ -144,15 +168,16 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
             :questions="suggestedQuestions"
             :label='ui("Suggested questions")'
           />
-          <div class="spread__modes" role="group" :aria-label="ui('How would you like to draw?')">
+          <div class="spread__modes" data-ad-tap-ignore role="group" :aria-label="ui('How would you like to draw?')">
             <button type="button" :aria-pressed="mode === 'manual'" @click="chooseMode('manual')">{{ ui('Choose your cards') }}</button>
             <button type="button" :aria-pressed="mode === 'quick'" @click="chooseMode('quick')">{{ ui('Quick draw') }}</button>
           </div>
           <p class="spread__mode-hint">{{ mode === 'manual' ? ui('Choose 3 from 9 face-down cards. They reveal automatically when you finish choosing.') : ui('Let the deck choose three cards and reveal them for you.') }}</p>
-          <PrimaryButton type="submit" :disabled="!canStart">{{ mode === 'manual' ? ui('Choose 3 Cards') : ui('Draw 3 Cards') }}</PrimaryButton>
+          <PrimaryButton icon="cards" type="submit" :disabled="!canStart">{{ mode === 'manual' ? ui('Choose 3 Cards') : ui('Draw 3 Cards') }}</PrimaryButton>
         </form>
       </Transition>
     </ScreenContent>
+    <ReadingNativeAd :key="drawRound" :paused="phase !== 'result'" />
   </main>
 </template>
 
@@ -160,6 +185,9 @@ onUnmounted(() => { if (revealTimer) clearTimeout(revealTimer) })
 .spread__idle {
   padding-bottom: var(--space-2);
 }
+
+.spread__read { width: min(100%, 520px); }
+.spread__cards { scroll-margin-top: 16px; }
 
 .spread__reading { display: flex; flex-direction: column; align-items: center; gap: 24px; padding-bottom: 16px; }
 .screen__question { width: min(100%, 520px); margin: 0; padding-inline: 8px; text-align: center; color: #bdd5f0; font-family: var(--font-display); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }

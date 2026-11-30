@@ -26,7 +26,7 @@ describe('SQLite upgrades', () => {
     expect(() => migrationStatements("SELECT 'unfinished")).toThrow('Unterminated')
   })
 
-  it('upgrades v1 through v9, refreshes published meanings and preserves Vietnamese', () => {
+  it('upgrades v1 through v10, refreshes meanings and adds Chinese without changing other locales', () => {
     const database = new SQL.Database()
     const bundled = new SQL.Database(readFileSync(new URL('../../public/assets/databases/tarot_cardsSQLite.db', import.meta.url)))
     try {
@@ -74,16 +74,24 @@ describe('SQLite upgrades', () => {
       for (const statement of CARD_DATABASE_UPGRADES[7].statements) database.run(statement)
       database.run('PRAGMA user_version = 9')
       database.run('COMMIT')
+      // Simulate an installed v9 database which has never had Chinese content.
+      for (const table of translationTables) database.run(`DELETE FROM ${table} WHERE locale = 'zh-CN'`)
+      const beforeChinese = translationTables.map(table => database.exec(`SELECT * FROM ${table} ORDER BY 1, 2`))
+      database.run('BEGIN')
+      for (const statement of CARD_DATABASE_UPGRADES[8].statements) database.run(statement)
+      database.run('PRAGMA user_version = 10')
+      database.run('COMMIT')
+      expect(translationTables.map(table => database.exec(`SELECT * FROM ${table} WHERE locale <> 'zh-CN' ORDER BY 1, 2`))).toEqual(beforeChinese)
       expect(database.exec("SELECT * FROM card_translations WHERE locale = 'vi' ORDER BY card_id")).toEqual(vietnameseBefore)
       expect(database.exec("SELECT * FROM card_translations WHERE locale <> 'vi' ORDER BY card_id, locale"))
         .not.toEqual(staleOtherLocales)
       expect(originalTables.map(table => database.exec(`SELECT * FROM ${table} ORDER BY 1, 2`)))
         .toEqual(originalTables.map(table => bundled.exec(`SELECT * FROM ${table} ORDER BY 1, 2`)))
       expect(database.exec('PRAGMA foreign_key_check')).toEqual([])
-      expect(database.exec('PRAGMA user_version')[0].values[0][0]).toBe(9)
+      expect(database.exec('PRAGMA user_version')[0].values[0][0]).toBe(10)
       for (const [index, table] of translationTables.entries()) {
         const rows = database.exec(`SELECT * FROM ${table} ORDER BY 1, 2`)
-        expect(rows[0].values).toHaveLength([780, 120, 360][index])
+        expect(rows[0].values).toHaveLength([858, 132, 396][index])
         expect(rows).toEqual(bundled.exec(`SELECT * FROM ${table} ORDER BY 1, 2`))
       }
       database.run("INSERT INTO card_translations (card_id, locale, payload) VALUES ('fool', 'xx-test', '{\"name\":\"Test\"}')")
